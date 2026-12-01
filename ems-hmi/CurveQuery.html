@@ -1,0 +1,1315 @@
+<!DOCTYPE html>
+<html>
+<title>曲线查询</title>
+<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="keywords" content="keyword1,keyword2,keyword3">
+<meta name="description" content="">
+<link href="css/bootstrap.min.css" rel="stylesheet">
+<link href="css/style.min.css" rel="stylesheet">
+<!--tree-->
+<link rel="stylesheet" href="css/zTreeStyle.css" type="text/css">
+<link rel="stylesheet" href="css/materialdesignicons.min.css" type="text/css">
+<!-- Datepicker -->
+<link href="js/bootstrap-datepicker/bootstrap-datepicker3.css" rel="stylesheet">
+<!--主题切换样式-->
+<link href="css/myStyle.css" rel="stylesheet">
+
+<script type="text/javascript" src="js/DateUtil.js"></script>
+
+<style type="text/css">
+    .unit,.dev {
+        font-size:small;
+        color:#b9b9b9 !important;
+    }
+    #devTree li span.button.ThreeLev_ico_docu {
+        margin-right: 2px;
+        background: url(css/img/diy/9.png) no-repeat scroll 0 0 transparent;
+        vertical-align: top;
+        *vertical-align: middle
+    }
+
+    #devTree li span.button.ThreeLev_ico_open, #devTree li span.button.ThreeLev_ico_close {
+        margin-right: 2px;
+        background: url(css/img/diy/3.png) no-repeat scroll 0 0 transparent;
+        vertical-align: top;
+        *vertical-align: middle
+    }
+
+    #devTree li span.button.YcLev_ico_docu {
+        margin-right: 2px;
+        background: url(css/img/diy/yc.png) no-repeat scroll 0 0 transparent;
+        vertical-align: top;
+        *vertical-align: middle
+    }
+
+    #devTree li span.button.KwhLev_ico_docu {
+        margin-right: 2px;
+        background: url(css/img/diy/kwh.png) no-repeat scroll 0 0 transparent;
+        vertical-align: top;
+        *vertical-align: middle
+    }
+    #devTree li span.button.FourLev_ico_docu {
+        margin-right: 2px;
+        background: url(css/img/diy/9.png) no-repeat scroll 0 0 transparent;
+        vertical-align: top;
+        *vertical-align: middle
+    }
+    #devTree li span.button.FourLev_ico_open, #devTree li span.button.FourLev_ico_close {
+        margin-right: 2px;
+        background: url(css/img/diy/3.png) no-repeat scroll 0 0 transparent;
+        vertical-align: top;
+        *vertical-align: middle
+    }
+
+    .btn-default:not([disabled]):not(.disabled).active {
+        background-color: #2ba99d!important;
+        border-color: #2ba99d!important;
+        color: #FFFFFF;
+        -webkit-box-shadow: none;
+        box-shadow: none;
+    }
+
+    @media screen and (max-width: 800px) {
+        .cardStyle1 .card-header{
+            display: none;
+        }
+        .cardStyle1{
+            height: 60px;
+        }
+        .cardStyle2{
+            height: calc(99% - 65px);
+        }
+        .cardStyle3{
+            width: 170px;
+        }
+        .cardStyle4{
+            width: calc(100% - 175px);
+            margin-left: calc(170px + 5px);
+        }
+    }
+    @media screen and (min-width: 801px) {
+        .cardStyle1 .card-header{
+            display: block;
+        }
+        .cardStyle1{
+            height: 100px;
+        }
+        .cardStyle2{
+            height: calc(99% - 105px);
+        }
+        .cardStyle3{
+            width: 15%;
+        }
+        .cardStyle4{
+            /*width: calc(85% - 5px);*/
+            /*margin-left: calc(15% + 5px);*/
+            width: calc(100%);
+            /*margin-left: calc(15% + 5px);*/
+        }
+    }
+</style>
+
+<body style="height: calc(100% - 30px);">
+
+<div class="container-fluid p-t-15" style="height: 100%;overflow: hidden;">
+
+    <div class="row" style="height: 100%">
+        <div style="height: 100%;width:15%; float:left; overflow: hidden;padding-right: 0px;display: inline-block">
+            <div class="card" style="height: 99%">
+                <div class="card-header"><h5 i18n="dataQuery.cjtd">采集通道</h5></div>
+                <div id="myTabContent" class="tab-content" style="height: calc( 100% - 40px)">
+                    <div class="tab-pane fade active in" id="home" style="height: 100%;">
+                        <input id="deviceTreeSearch" class="form-control" i8nOnly="placeholder" i18n="dataQuery.ss" placeholder="设备搜索" style="width:calc(100% - 0px)">
+                        <ul id="devTree" class="ztree" style="height:calc(100% - 40px);overflow: auto;"></ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="card cardStyle3" style="height: 99%;width: 14%;float: left;display: inline-block">
+            <div class="card-header">
+                <!--                        <h5 i18n="dataQuery.cjl">采集量</h5>-->
+                <div class="btn-group btn-group-toggle" data-toggle="buttons">
+                    <label class="btn btn-sm btn-default active" onclick="CurveQueryYcOrKwh(0);">
+                        <input type="radio" autocomplete="off" checked="" >
+                        <i class="mdi mdi-chart-line"></i><span i18n="strategy.yc">遥测</span></label>
+                    <label class="btn btn-sm btn-default" onclick="CurveQueryYcOrKwh(1);">
+                        <input type="radio" autocomplete="off">
+                        <i class="mdi mdi-view-list"></i><span i18n="strategy.dd">电度</span></label>
+                </div>
+            </div>
+            <div class="cy-tree"  style="color:white;display:inline-block;float:left;height:calc(100% - 50px);width: 100%;">
+                <div style="padding-left: 15px">
+                    <label class="lyear-checkbox checkbox-success m-t-10" style="display: inline-block;width: 40%">
+                        <input type="checkbox" id="globalSearch"><span style="color: #757474">全局</span>
+                    </label>
+                    <label class="lyear-checkbox checkbox-success m-t-10" style="display: inline-block;width: 55%">
+                        <input type="checkbox" id="accurateSearch"><span style="color: #757474">精准搜索</span>
+                    </label>
+                </div>
+
+                <input id="codeFilter" class="form-control" i8nOnly="placeholder" i18n="dataQuery.ssdw" placeholder="搜索" style="margin-left:10px;margin-top: 5px;width:calc(100% - 20px)">
+
+                <ul id="codeTree" class="ztree" style="overflow:auto;height:calc(100% - 75px);">
+                </ul>
+            </div>
+        </div>
+        <div style="height: 100%;width:calc(70% - 0px);margin-left: 5px; float:left;overflow: hidden;">
+            <div class="card cardStyle1" style="margin-bottom:0px;">
+                <div class="card-header"><h5 i18n="dataQuery.cxtj">查询条件</h5></div>
+                <div class="tab-content">
+                    <div class="row form-inline">
+
+                        <div class="input-group">
+                            <span class="input-group-addon" onclick="$(this).prev().focus()" style="font-size:16px;"><i class="mdi mdi-calendar-text"></i></span>
+                            <input type="text" class="datepicker form-control" name="dayTime" id = "dayTime" value="">
+                        </div>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="loadChart(1)">
+                            <span i18n="dataQuery.cx">查询</span>
+                        </button>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="clearSelect()">
+                            <span i18n="dataQuery.qkxz" >清空选择</span>
+                        </button>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="exportAllYcOrKwhFun()">
+                            <span i18n="dataQuery.qx">全选</span>
+                        </button>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="exportToExcel()">
+                            <span i18n="dataQuery.dccsv" >导出CSV</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div class="cardStyle2" style="margin-top:5px;">
+
+                <div class="card cardStyle4" style="height: 100%;">
+                    <div class="card-header" style="height:42px;"><h5 i18n="dataQuery.qxt">曲线图</h5></div>
+                    <div class="tab-content" style="height: calc( 100% - 40px);width:100%;">
+                        <div class="hidden">
+                            <table id="csvTable">
+                                <thead>
+                                </thead>
+                                <tbody>
+
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div id="myChart1" style="height:98%;width:98%;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+</body>
+<script src="SlickGrid/lib/jquery-1.12.4.min.js"></script>
+<script src="en-points.js"></script>
+<script type="text/javascript" src="js/jquery.form.js"></script>
+
+<script type="text/javascript" src="js/bootstrap.min.js"></script>
+<script type="text/javascript" src="js/main.min.js"></script>
+<!--tree-->
+<script type="text/javascript" src="js/jquery.ztree.core.js"></script>
+<script type="text/javascript" src="js/jquery.ztree.excheck.js"></script>
+<script type="text/javascript" src="js/jquery.ztree.exedit.js"></script>
+
+<script type="text/javascript" src="js/echarts.min.js"></script>
+
+<!-- Datepicker -->
+<script src="js/bootstrap-datepicker/bootstrap-datepicker.min.js" charset="UTF-8"></script>
+<script src="js/bootstrap-datepicker/locales/bootstrap-datepicker.zh-CN.min.js"></script>
+<script src="js/bootstrap-datepicker/locales/bootstrap-datepicker.zh-TW.min.js"></script>
+<script type="text/javascript" src="js/dlsoft.js"></script>
+<script type="text/javascript" src="js/jquery.i18n.js"></script>
+<script type="text/javascript" src="js/layer-master/dist/layer.js"></script>
+<script type="text/javascript">
+    var isLowRatio;
+
+    var theme = "color_8"==localStorage["themeColor"]?'dark':'light';
+    var myChart1 = echarts.init(document.getElementById('myChart1'), theme, {renderer: 'svg'});
+    // var totalPageCnt = 0 ;
+    // var currentPageCnt = 0;
+    // var totalDataCnt = -1;
+    // var rowPerPage = 5;
+    // var currentData =null;
+    // var cTimeZone = 8;
+
+    var CurveQueryYcOrKwhFlag=0;// 0Yc  1Kwh
+    var chartParam = {
+        ycCodes:[],
+        kwhCodes:[],
+        ycData:[],
+        kwhData:[],
+        xData:[],
+        idx:0,
+        max:2
+    };
+    var IDMark_A = "_a";
+    var color = ['#3c863b', '#a8643d', '#ffbe07', '#40adb2', '#7c252a', '#708090',
+        '#FFE4C4','#aaaaaa','#555555','#8FBC8F','#000fff','#fff000','#F0E68C','#DAA520'];
+    var sub_id = 1;
+    var sub_name ;
+    var interval = "60s";
+    var devTree;
+    var codeTree;
+    var devSettingTree = {
+        check:{
+            enable:false
+        },
+        data: {
+            simpleData: {
+                enable: true
+            }
+        },
+        callback: {
+            beforeClick:beforeDevTreeClick,
+            onClick: onDevTreeClick,
+            onCheck: onDevTreeCheck
+        },
+        view:{
+            showIcon:true,
+            selectedMulti: false
+        }
+    };
+    var codeSettingTree = {
+        check:{
+            enable:true
+
+        },
+        data: {
+            simpleData: {
+                enable: true
+            }
+        },
+        callback: {
+            onClick: onCodeTreeClick,
+            onCheck: onCodeTreeCheck
+        },
+        view:{
+            addDiyDom: addCodeTreeDiyDom
+        }
+    };
+
+    var language = "";
+    if(localStorage["cLan"] == "cn"){
+        language = "zh-CN";
+    }else if(localStorage["cLan"] == "tc"){
+        language = "zh-TW";
+    }
+
+    function changeTheme(){
+
+        var option1=myChart1.getOption();
+        if (!option1){
+            return;
+        }
+        if(!option1["legend"][0]){
+            option1["legend"]=[{}];
+        }
+        if(!option1["legend"][0]["textStyle"]){
+            option1["legend"][0]["textStyle"]={};
+        }
+        if ("color_8"==localStorage["themeColor"]){
+            option1["legend"][0]["textStyle"]["color"]="#fff";
+            option1["toolbox"][0]["iconStyle"]["borderColor"]="#fff";
+        }else {
+            option1["legend"][0]["textStyle"]["color"]="#333";
+            option1["toolbox"][0]["iconStyle"]["borderColor"]="#333";
+        }
+
+        for (var i in option1["xAxis"]){
+            if(!option1["xAxis"][i]["axisLabel"]){
+                option1["xAxis"][i]["axisLabel"]={};
+            }
+            if ("color_8"==localStorage["themeColor"]){
+                option1["xAxis"][i]["axisLabel"]["color"]="#fff";
+            }else {
+                option1["xAxis"][i]["axisLabel"]["color"]="#333";
+            }
+        }
+        for (var i in option1["yAxis"]){
+            if(!option1["yAxis"][i]["axisLabel"]){
+                option1["yAxis"][i]["axisLabel"]={};
+            }
+            if ("color_8"==localStorage["themeColor"]){
+                option1["yAxis"][i]["axisLabel"]["color"]="#fff";
+            }else {
+                option1["yAxis"][i]["axisLabel"]["color"]="#333";
+            }
+        }
+
+        // monthChart.dispose();
+        // myChart1=echarts.init(document.getElementById('myChart1'));
+        myChart1.setOption(option1);
+    }
+
+    var checkedMap = {};
+    $(function(){
+        showNowTime();
+        window.onresize = function(){// 将事件侦听器函数附加到窗口的resize事件
+            if(myChart1){
+                myChart1.resize();
+            }
+        };
+        $("#codeFilter").on("change",function(e){
+            $("#codeTree").empty();
+            searchJudgment();
+            // let treeNode = devTree.getSelectedNodes()[0];
+            // initCodeTree(treeNode.id,treeNode.getParentNode().name);
+        })
+
+        initDevTree();
+
+    });
+
+    function initDevTree(){
+        $.ajax({
+            type:"post",
+            data:{},
+            url:"file/getCurveTreeData",
+            success:function(result){
+                var zNodes = result.list?result.list:[];
+                var children = [];
+                for(var i in zNodes){
+                    var node = zNodes[i];
+                    node.open = true;
+
+                    // 20240306 L 第一个树中去掉遥测电度  加到第二棵树上
+                    // if(node.lev == "1"){
+                    //     node.isParent = true;
+                    //     children.push({
+                    //         id:node.id+"_yc",
+                    //         pId:node.id,
+                    //         name:getLangData("strategy.yc"),
+                    //         iconSkin:'YcLev',
+                    //         lev:'2'
+                    //     });
+                    //     children.push({
+                    //         id:node.id+"_kwh",
+                    //         pId:node.id,
+                    //         name:getLangData("strategy.dd"),
+                    //         iconSkin:'KwhLev',
+                    //         lev:'2'
+                    //     });
+                    // }
+                }
+                zNodes = zNodes.concat(children);
+                devTree = $.fn.zTree.init($("#devTree"), devSettingTree, zNodes);
+                $("#deviceTreeSearch").change()
+                //20231110 L 提升页面加载速度 去掉第二棵树的自动加载
+                // var cnodes = devTree.getNodesByParam("level",2);
+                // if(cnodes!=null && cnodes.length>0){
+                //     devTree.selectNode(cnodes[0]);//选择点
+                //     devTree.setting.callback.onClick(null, devTree.setting.treeId, cnodes[0]);//调用事件
+                // }
+            }
+        });
+    }
+    function beforeDevTreeClick(treeId, treeNode, clickFlag){
+        if(treeNode.level == 1){
+            return true;
+        }else{
+            return false;
+        }
+    }
+    function onDevTreeClick(event, treeId, treeNode){
+        if(treeNode.level  == 1){
+            if(!globalIsFlag){
+                initCodeTree(treeNode.id,treeNode.name,1);
+            }
+
+        }
+        return true;
+    }
+    function onDevTreeCheck(event, treeId, treeNode){
+        var isCheck = treeNode.getCheckStatus().checked;
+        var pid = treeNode.id;
+        if(!isCheck){
+            checkedMap[pid] = {};
+            if(devTree.getSelectedNodes()[0].id == pid){
+                codeTree.checkAllNodes(false);
+            }
+            loadChart();
+        }else{
+            devTree.selectNode(treeNode);//选择点
+            devTree.setting.callback.onClick(null, devTree.setting.treeId, treeNode);//调用事件
+        }
+    }
+    function onCodeTreeCheck(event, treeId, treeNode){
+        var isCheck = treeNode.getCheckStatus().checked;
+        // var pid = devTree.getSelectedNodes()[0].id;
+        var yckwhCode = treeNode.id;
+        var devId = yckwhCode.split("-")[1];
+        var pid = "sb_"+devId;
+
+        if(!checkedMap[pid]){
+            checkedMap[pid] = {};
+        }
+        var arr = checkedMap[pid];
+        if(isCheck){
+            arr[treeNode.id] = treeNode;
+        }else{
+            delete arr[treeNode.id];
+        }
+        var hasChildren = false;
+        for(var i in arr){
+            hasChildren = true;break;
+        }
+        // devTree.checkNode(devTree.getSelectedNodes()[0],hasChildren);
+
+        // loadChart();
+    }
+
+    function exportAllYcOrKwhFun(){
+        clearSelect2();
+        codeTree.checkAllNodes(true);
+        var a1=codeTree.getNodes();
+
+        var pid = devTree.getSelectedNodes()[0].id;
+        if(!checkedMap[pid]){
+            checkedMap[pid] = {};
+        }
+        var arr = checkedMap[pid];
+
+        for(var i=0;i<a1.length;i++){
+            var treeNode=a1[i];
+            if(!arr.hasOwnProperty(treeNode.id)){
+                arr[treeNode.id] = treeNode;
+            }
+            // codeTree.setting.callback.onCheck(null, "codeTree", a1[i]);
+        }
+        checkedMap[pid]=arr;
+        // loadChart();
+    }
+
+    function beforeCodeTreeClick(event, treeId, treeNode){
+        if(treeNode.level == 0){
+            return false;
+        }
+    }
+    function onCodeTreeClick(event, treeId, treeNode){
+        codeTree.checkNode(treeNode,!treeNode.getCheckStatus().checked);
+        codeTree.setting.callback.onCheck(null, treeId, treeNode);//调用事件
+    }
+    function addCodeTreeDiyDom(treeId, treeNode){
+        var aObj = $("#" + treeNode.tId + IDMark_A);
+        if(globalIsFlag){
+            if(treeNode.pName && treeNode.pName!=""){
+                var devStr = "<span id='diydev" +treeNode.id+ "' class='dev'>("+treeNode.pName+")</span>";
+                aObj.after(devStr);
+            }
+        }
+
+        if(treeNode.unit && treeNode.unit != ""){
+            var editStr = "<span id='diyBtn_" +treeNode.id+ "' class='unit'>("+treeNode.unit+")</span>";
+            aObj.after(editStr);
+        }
+    }
+    function clearSelect(){
+        checkedMap = {};
+        if (!codeTree) {
+            return;
+        }
+        codeTree.checkAllNodes(false);
+        loadChart();
+        loadTable();
+    }
+    function clearSelect2(){
+        checkedMap = {};
+        codeTree.checkAllNodes(false);
+    }
+
+    function CurveQueryYcOrKwh(ele){
+        CurveQueryYcOrKwhFlag=ele;
+        searchJudgment();
+        // let treeNode = devTree.getSelectedNodes()[0];
+        // initCodeTree(treeNode.id,treeNode.getParentNode().name,1);
+    }
+
+    function initCodeTree(id,pName,flag){
+        var idParam = id.split("_");
+        var param = {
+            tableName:"",
+            filterMap:JSON.stringify({2:idParam[1]})
+        };
+        var tbType="yc";
+        // if(idParam[2].indexOf("yc") > -1){
+        //     param.tableName = "Yc.cfg";
+        // }else{
+        //     param.tableName = "Kwh.cfg";
+        // }
+        //20240307 L
+        if(CurveQueryYcOrKwhFlag==0){
+            param.tableName = "Yc.cfg";
+            tbType="yc";
+        }else {
+            param.tableName = "Kwh.cfg";
+            tbType="kwh";
+        }
+
+        var codeFilter = $("#codeFilter").val();
+
+        $.ajax({
+            type:"post",
+            data:param,
+            url:"file/getFileDataByFilter",
+            success:function(result){
+                if(result.success != "true"){
+                }
+                var data = result.list;
+                var zNodes = [];
+                if(flag==1){
+                    for(var i=0;i<data.length;i++){
+                        var d = data[i].split(",");
+                        if(d[0].indexOf(codeFilter) > -1){
+                            zNodes.push({
+                                id:tbType+"-"+idParam[1]+"-"+d[1],
+                                name:d[0],
+                                unit:tbType=="yc"?d[15]:d[8],
+                                pName:pName
+                            });
+                        }
+                    }
+                }
+                if(flag==2){
+                    for(var i=0;i<data.length;i++){
+                        var d = data[i].split(",");
+                        if(d[0]==codeFilter || codeFilter==""){
+                            zNodes.push({
+                                id:tbType+"-"+idParam[1]+"-"+d[1],
+                                name:d[0],
+                                unit:tbType=="yc"?d[15]:d[8],
+                                pName:pName
+                            });
+                        }
+                    }
+                }
+                codeTree = $.fn.zTree.init($("#codeTree"), codeSettingTree, zNodes);
+                if(zNodes!=null && zNodes.length>0){
+                    var selected = checkedMap[devTree.getSelectedNodes()[0].id];
+                    // if(selected){
+                    //     for(var i in selected){
+                    //         var node = codeTree.getNodeByParam('id', i);
+                    //         codeTree.checkNode(node);
+                    //     }
+                    // }
+
+                    var filteredData = {};
+
+                    if(CurveQueryYcOrKwhFlag == 0) {
+                        for(var key in selected) {
+                            if(key.indexOf("yc") >= 0) {
+                                filteredData[key] = selected[key];
+                            }
+                        }
+                    } else {
+                        for(var key in selected) {
+                            if(key.indexOf("kwh") >= 0) {
+                                filteredData[key] = selected[key];
+                            }
+                        }
+                    }
+                    if(Object.keys(filteredData).length > 0) {
+                        for(var i in filteredData){
+                            var node = codeTree.getNodeByParam('id', i);
+                            codeTree.checkNode(node);
+                        }
+                    }
+                }
+            }
+        });
+    }
+    function globalCodeTree(devNodes,flag){
+        var index  = layer.load(1, {
+            shade: [0.5,'#fff'] //0.1透明度的白色背景
+        });
+        //flag=1 不带精准搜索，2 精准搜索
+        var ids=[]
+        for (let i = 0; i < devNodes.length; i++) {
+            ids.push(devNodes[i].id.split("_")[1]);
+        }
+        var param = {
+            tableName:"",
+            filterMap:JSON.stringify({2:ids})
+        };
+
+        var tbType="yc";
+        if(CurveQueryYcOrKwhFlag==0){
+            param.tableName = "Yc.cfg";
+            tbType="yc";
+        }else {
+            param.tableName = "Kwh.cfg";
+            tbType="kwh";
+        }
+
+        var codeFilter = $("#codeFilter").val();
+        $.ajax({
+            type:"post",
+            data:param,
+            url:"file/getFileDataByFilter",
+            success:function(result){
+                var pDevNodes = new Set();
+                if(result.success != "true"){
+                }
+                var data = result.list;
+                var zNodes = [];
+                if(flag==1){
+                    for(var i=0;i<data.length;i++) {
+                        var d = data[i].split(",");
+                        if (d[0].indexOf(codeFilter) > -1) {
+                            for (let j = 0; j < devNodes.length; j++) {
+                                if (d[2] == devNodes[j].id.split("_")[1]) {
+                                    zNodes.push({
+                                        id: tbType + "-" + d[2] + "-" + d[1],
+                                        name: d[0],
+                                        unit: tbType == "yc" ? d[15] : d[8],
+                                        pName: devNodes[j].name
+                                    });
+                                    pDevNodes.add(d[2]);
+                                }
+                            }
+                        }
+                    }
+                }else{
+                    for(var i=0;i<data.length;i++) {
+                        var d = data[i].split(",");
+                        if(d[0]==codeFilter || codeFilter==""){
+                            for (let j = 0; j < devNodes.length; j++) {
+                                if(d[2]==devNodes[j].id.split("_")[1]){
+                                    zNodes.push({
+                                        id:tbType+"-"+d[2]+"-"+d[1],
+                                        name:d[0],
+                                        unit:tbType=="yc"?d[15]:d[8],
+                                        pName:devNodes[j].name
+                                    });
+                                    pDevNodes.add(d[2]);
+                                }
+                            }
+                        }
+                    }
+
+                }
+
+                codeTree = $.fn.zTree.init($("#codeTree"), codeSettingTree, zNodes);
+
+                layer.close(index)
+                if(zNodes!=null && zNodes.length>0){
+                    var devKeys = Object.keys(checkedMap);
+                    for (let i = 0; i < devKeys.length; i++) {
+                        var devKey = devKeys[i];
+
+                        var filteredData = {};
+
+                        if(CurveQueryYcOrKwhFlag == 0) {
+                            for(var key in checkedMap[devKey]) {
+                                if(key.indexOf("yc") >= 0) {
+                                    filteredData[key] = checkedMap[devKey][key];
+                                }
+                            }
+                        } else {
+                            for(var key in checkedMap[devKey]) {
+                                if(key.indexOf("kwh") >= 0) {
+                                    filteredData[key] = checkedMap[devKey][key];
+                                }
+                            }
+                        }
+
+                        var codeKeys = Object.keys(filteredData);
+                        for (let j = 0; j < codeKeys.length; j++) {
+                            var codeKey = codeKeys[j];
+                            var node = codeTree.getNodeByParam('id', codeKey);
+                            codeTree.checkNode(node);
+                        }
+                    }
+                }
+
+                // if(zNodes.length==0){
+                //     return;
+                // }
+                // var zTree = $.fn.zTree.getZTreeObj("devTree");
+                // var nodes = zTree.getNodes();
+                // var allNodes = zTree.transformToArray(nodes);
+                //
+                // $("#devTree li").hide()
+                // for (let i = 0; i < allNodes.length; i++) {
+                //     for (const devNodeId of pDevNodes) {
+                //         if (allNodes[i].level == 1 && allNodes[i].id.split("sb_")[1] == devNodeId) {
+                //             $("#" + allNodes[i].tId).show();
+                //             $("#" + allNodes[i].getParentNode().tId).show();
+                //         }
+                //     }
+                // }
+            }
+        });
+    }
+    function loadChart(flag){
+        var ycs = [];
+        var kwhs = [];
+        chartParam.ycCodes = [];
+        chartParam.kwhCodes = [];
+        chartParam.ycDatas = [];
+        chartParam.kwhDatas = [];
+        if(flag==1){ //点击查询按钮进来的
+            var length = Object.keys(checkedMap).length;
+            if(length==0){
+                alert(getLangData("alert.qxzygjd"));
+                return;
+            }
+        }
+
+        chartParam.ycCodes = [];
+        chartParam.kwhCodes = [];
+        chartParam.yc
+
+        for(var rtu in checkedMap){
+            for(var code in checkedMap[rtu]){
+                if(code.startsWith("yc")){
+                    ycs.push(code);
+                    chartParam.ycCodes.push(checkedMap[rtu][code]);
+                }else if(code.startsWith("kwh")){
+                    kwhs.push(code);
+                    chartParam.kwhCodes.push(checkedMap[rtu][code]);
+                }
+            }
+        }
+        var beginTime = $("#dayTime").val()+" 00:00:00";
+        var endTime = $("#dayTime").val()+" 23:59:59";
+        myChart1.clear();
+        chartParam.idx = 0;
+        if(chartParam.kwhCodes.length > 0){
+            loadKwhCurve(kwhs.join(","),beginTime,endTime);
+        }else{
+            chartParam.idx ++;
+        }
+        if(chartParam.ycCodes.length > 0){
+            loadYcCurve(ycs.join(","),beginTime,endTime);
+        }else{
+            chartParam.idx ++;
+        }
+        if(chartParam.kwhCodes.length == 0 && chartParam.ycCodes.length == 0){
+            loadTable();
+        }
+    }
+    function loadTable20230811(){
+        $("#csvTable").attr("name","hisData"+new Date($("#dayTime").val()).Format("yyyyMMdd"));
+        var tHead = $("#csvTable thead");
+        var str = "<tr><th>"+getLangData("dataQuery.lx")+"</th><th>"+getLangData("dataQuery.xh")+"</th><th>"+getLangData("dataQuery.sbmc")+"</th><th>"+getLangData("dataQuery.mc")+"</th><th>"+getLangData("dataQuery.dw")+"</th>";
+        for(var i=0;i<chartParam.xData.length;i++){
+            str += "<th>"+chartParam.xData[i]+"</th>";
+        }
+        tHead.html(str);
+
+        var tbody = $("#csvTable tbody");
+        tbody.html("");
+        var rows = [];
+        var codesArr = [chartParam.ycCodes,chartParam.kwhCodes];
+        var datasArr = [chartParam.ycDatas,chartParam.kwhDatas];
+        // var typeArr= ["遥测量","电度量"];
+        var typeArr= [getLangData("dataQuery.ycl"),getLangData("dataQuery.ddl")];
+
+        for(var z=0;z<typeArr.length;z++){
+            var codes = codesArr[z];
+            var datas = datasArr[z];
+            var type = typeArr[z];
+
+            for(var i=0;i<codes.length;i++){
+                var d = codes[i];
+                var row = [type,i+1,d.pName,d.name,d.unit];
+
+                var ds = datas[i].data;
+                var dsMap = {};
+                for(var j=0;j<ds.length;j++){
+                    dsMap[ds[j][0]] = ds[j][1];
+                }
+
+                for(var j=0;j<chartParam.xData.length;j++){
+                    if(dsMap.hasOwnProperty(chartParam.xData[j])){
+                        row.push(dsMap[chartParam.xData[j]]);
+                    }else{
+                        row.push("-");
+                    }
+                }
+                rows.push(row);
+            }
+        }
+        str = "";
+        for(var i=0;i<rows.length;i++){
+            str += "<tr>";
+            var row = rows[i];
+            for(var j=0;j<row.length;j++){
+                str += "<td>"+row[j]+"</td>";
+            }
+            str += "</tr>";
+        }
+        tbody.html(str);
+    }
+    function loadTable(){
+        var today=$("#dayTime").val();
+        $("#csvTable").attr("name","hisData"+new Date($("#dayTime").val()).Format("yyyyMMdd"));
+        var tHead = $("#csvTable thead");
+        var headArr=[getLangData("dataQuery.lx"),getLangData("dataQuery.xh"),getLangData("dataQuery.sbmc"),getLangData("dataQuery.mc"),getLangData("dataQuery.dw")];
+        var headArrs=headArr.concat(chartParam.xData);
+        // var str = "<tr><th>类型</th><th>序号</th><th>设备名称</th><th>名称</th><th>单位</th>";
+        // for(var i=0;i<chartParam.xData.length;i++){
+        //     str += "<th>"+chartParam.xData[i]+"</th>";
+        // }
+        // tHead.html(str);
+
+        var tbody = $("#csvTable tbody");
+        tbody.html("");
+        var rows = [];
+        var codesArr = [chartParam.ycCodes,chartParam.kwhCodes];
+        var datasArr = [chartParam.ycDatas,chartParam.kwhDatas];
+        // var typeArr= ["遥测量","电度量"];
+        var typeArr= [getLangData("dataQuery.ycl"),getLangData("dataQuery.ddl")];
+        for (var i=0;i<headArrs.length;i++){
+            var row=[];
+            if(headArrs[i].indexOf(":")!=-1){
+                row.push(today+" "+headArrs[i]);
+            }else{
+                row.push(headArrs[i]);
+            }
+            rows.push(row);
+        }
+
+        for (var z=0;z<typeArr.length;z++){
+            var type = typeArr[z];
+            var codes=codesArr[z];
+            for(var i=0;i<codes.length;i++){
+                var d = codes[i];
+                rows[0].push(type);
+                rows[1].push(i+1);
+                rows[2].push(d.pName);
+                rows[3].push(d.name);
+                rows[4].push(d.unit);
+            }
+        }
+        
+        for (var z=0;z<typeArr.length;z++){
+            var codes=datasArr[z];
+            for(var i=0;i<codes.length;i++){
+                var d = codes[i]["data"];
+                for(var j=0;j<d.length;j++){
+                    var timedata=d[j];
+                    if(chartParam.xData.indexOf(timedata[0])!=-1){
+                        rows[j+5].push(timedata[1]);
+                    }else{
+                        rows[j+5].push("-");
+                    }
+
+                }
+            }
+        }
+        var str = "";
+        for(var i=0;i<rows[0].length;i++){
+            str += "<th>"+rows[0][i]+"</th>";
+        }
+        tHead.html(str);
+
+        str = "";
+        for(var i=1;i<rows.length;i++){
+            str += "<tr>";
+            var row = rows[i];
+            for(var j=0;j<row.length;j++){
+                str += "<td>"+row[j]+"</td>";
+            }
+            for(var j=0;j<(rows[0].length)-(row.length);j++){
+                str += "<td>-</td>";
+            }
+            str += "</tr>";
+        }
+        tbody.html(str);
+    }
+    function loadKwhCurve(codes,beginTime,endTime){
+        var param = {
+            beginTime:beginTime,
+            codes:codes
+        };
+        var index1  = layer.load(1, {
+            shade: [0.5,'#fff'] //0.1透明度的白色背景
+        });
+        $.ajax({
+            type:"post",
+            data: param,
+            url:"hisdata/getHisDataOneDay",
+            success:function(result){
+                layer.close(index1);
+                var list = result.list?result.list:[];
+                if(result.success != "true"){
+                }
+
+                var ss = [];
+                var xDatas = [];
+                var obj = list;
+
+                for(var k=0;k<chartParam.kwhCodes.length;k++){
+                    var arr = [];
+                    var xDatas = [];
+                    var xIdx = 0;
+                    for(var i=0; i<list.length; i++){
+                        var d = list[i];
+                        var code = "kwh-"+d.devid+"-"+d.id;
+                        if(code ==  chartParam.kwhCodes[k].id){
+                            var ts = getHourStr2(d.ts);
+                            arr[xIdx] = [ts,parseFloat(d.data).toFixed(3),chartParam.kwhCodes[k].unit];
+                            xDatas[xIdx] = ts;
+                            xIdx++;
+                        }
+                    }
+                    chartParam.kwhDatas.push({
+                        xData:xDatas,
+                        data:arr
+                    });
+                }
+                chartParam.idx ++;
+                if(chartParam.idx == chartParam.max){
+                    myChart1.setOption(getChartOpt(chartParam),true);
+                    changeTheme();
+                    loadTable();
+                }
+            }
+        });
+    }
+    function getHourStr(mins){
+        mins = parseInt(mins);
+        return lpad(Math.floor(mins/60),2,'0')+":"+lpad(mins%60,2,'0');
+    }
+    function  getHourStr2(seconds){
+        let h = parseInt(seconds / 60 / 60 % 24)
+        h = h < 10 ? '0' + h : h;
+        let m = parseInt(seconds / 60 % 60)
+        m = m < 10 ? '0' + m : m;
+        let s = parseInt(seconds % 60)
+        s = s < 10 ? '0' + s : s;
+        return h+":"+m+":"+s;
+    }
+    function loadYcCurve(codes,beginTime,endTime){
+        var param = {
+            beginTime:beginTime,
+            codes:codes
+        };
+        // myChart1.showLoading();
+        var index1  = layer.load(1, {
+            shade: [0.5,'#fff'] //0.1透明度的白色背景
+        });
+
+        $.ajax({
+            type:"post",
+            data: param,
+            url:"hisdata/getHisDataOneDay",
+            success:function(result){
+                // myChart1.hideLoading();
+                layer.close(index1);
+
+                if(result.success != "true"){
+                }
+                var list = result.list?result.list:[];
+                var ss = [];
+                var xDatas = [];
+                var obj = list;
+
+                for(var k=0;k<chartParam.ycCodes.length;k++){
+                    var arr = [];
+                    var xDatas = [];
+                    var xIdx = 0;
+                    for(var i=0; i<list.length; i++){
+                        var d = list[i];
+                        var code = "yc-"+d.devid+"-"+d.id;
+                        if(code ==  chartParam.ycCodes[k].id){
+                            var ts = getHourStr2(d.ts);
+                            arr[xIdx] = [ts,parseFloat(d.data).toFixed(3),chartParam.ycCodes[k].unit];
+                            xDatas[xIdx] = ts;
+                            xIdx++;
+                        }
+                    }
+                    chartParam.ycDatas.push({
+                        xData:xDatas,
+                        data:arr
+                    });
+                }
+                chartParam.idx ++;
+                if(chartParam.idx == chartParam.max){
+                    myChart1.setOption(getChartOpt(chartParam),true);
+                    changeTheme();
+                    loadTable();
+                }
+            }
+        });
+    }
+    function getChartOpt(chartParam){
+        var option = {
+            backgroundColor:["transparent"],
+            tooltip: {
+                trigger: 'axis'
+            },
+            legend:{
+                type: 'scroll',
+                textStyle: {
+                    fontWeight: 'bold',
+                }
+            },
+            dataZoom: [
+                {
+                    type: 'inside',
+                    realtime: true,
+                    start: 0,
+                    end: 100
+                }
+            ],
+            grid: {
+                left: '4%',
+                right: '4%',
+                bottom: '3%',
+                top: '12.5%',
+                containLabel: true
+            },
+            toolbox:{
+                show:true,
+                feature:{
+                    mark:{show:true},
+                    dataView:{show:true,readOnly:false },
+                    magicType:{show:true,type:['line','bar']},
+                    restore:{show:true},
+                    saveAsImage:{show:true}
+                }
+                ,iconStyle: {
+                    borderColor: "#333",  // 图标默认颜色
+                }
+            },
+            xAxis: {
+                show: true,    // 是否显示x轴
+                type: 'category',
+                axisLine: {
+                    show: true,    // 是否显示坐标轴轴线
+                    lineStyle: {
+             //           color: '#fff',    // 坐标轴线线的颜色
+                        width: '1',    // 坐标轴线线宽
+                        type: 'solid',    // 坐标轴线线的类型（solid实线类型；dashed虚线类型；dotted点状类型）
+                    },
+                    onZero:true
+                },
+                splitLine: {
+                    show: false,    // 是否显示分隔线。默认数值轴显示，类目轴不显示
+                }
+            },
+            yAxis: [],
+            series: []
+        };
+        var yAxisMap = {};
+        var yAxisList = [];
+        var xDataMap = {};
+        var codes = chartParam.kwhCodes.concat(chartParam.ycCodes);
+        var datas = chartParam.kwhDatas.concat(chartParam.ycDatas);
+
+        yAxisList.push({
+            type: 'value',
+            name: "",
+            splitLine: {
+                show: false,    // 是否显示分隔线。默认数值轴显示，类目轴不显示
+            },
+            axisLine: {
+                show: true,    // 是否显示坐标轴轴线
+                lineStyle: {
+                    ///             color: '#fff',    // 坐标轴线线的颜色
+                    width: '1',    // 坐标轴线线宽
+                    type: 'solid',    // 坐标轴线线的类型（solid实线类型；dashed虚线类型；dotted点状类型）
+                },
+                onZero: true ,
+                onZeroAxisIndex :0
+            },
+        });
+        for(var i=0;i<codes.length;i++){
+            var codeParam = codes[i];
+            var unit = codeParam.unit;
+
+            if(datas[i].data){
+                for(var j=0;j<datas[i].data.length;j++){
+                    datas[i].data[j].push(unit);
+                    xDataMap[datas[i].data[j][0]] = 1;
+                }
+            }
+            var seriesAuto = {
+                name: codeParam.pName+" "+codeParam.name,
+                symbol: 'none',
+                type:codeParam.id.indexOf("yc") > -1?"line":"bar",
+                // yAxisIndex: 0,
+                itemStyle: {
+                    normal: {
+                        color: color[i],
+                        label: {
+                            show: false
+                        },
+                        lineStyle: {
+                            width: 2,
+                            type: 'solid'
+                        }
+                    },
+                },
+                data: datas[i]?datas[i].data:[]
+            };
+            // if(unit && unit != ''){
+            //     if( yAxisMap[unit] == undefined){
+            //         yAxisList.push({
+            //             type: 'value',
+            //             show: false,
+            //             name: unit,
+            //             splitLine: {
+            //                 show: false,    // 是否显示分隔线。默认数值轴显示，类目轴不显示
+            //             },
+            //             axisLine: {
+            //                 show: true,    // 是否显示坐标轴轴线
+            //                 lineStyle: {
+            //                     ///             color: '#fff',    // 坐标轴线线的颜色
+            //                     width: '1',    // 坐标轴线线宽
+            //                     type: 'solid',    // 坐标轴线线的类型（solid实线类型；dashed虚线类型；dotted点状类型）
+            //                 },
+            //                 onZero: true ,
+            //                 onZeroAxisIndex :0
+            //             },
+            //         });
+            //         // if(unit && unit != ''){
+            //         yAxisMap[unit] = yAxisList.length-1;
+            //         // }
+            //         seriesAuto.yAxisIndex = yAxisList.length - 1;
+            //     }else{
+            //         seriesAuto.yAxisIndex = yAxisMap[unit];
+            //     }
+            // }else{
+            //     seriesAuto.yAxisIndex = 0;
+            // }
+            // 20231220 L 修改y轴数据对不上的问题
+            seriesAuto.yAxisIndex = 0;
+
+            option.series.push(seriesAuto);
+        }
+        option.yAxis = yAxisList;
+        var xData = [];
+        for(var d in xDataMap){
+            xData.push(d);
+        }
+        for(var i=0;i<xData.length-1;i++){
+            for(var j=i;j<xData.length;j++){
+                if(xData[j] < xData[i]){
+                    var t = xData[i];
+                    xData[i] = xData[j];
+                    xData[j] = t;
+                }
+            }
+        }
+        option.xAxis.data = xData;
+        chartParam.xData = xData;
+        return option;
+    }
+
+    function showNowTime(){
+        var ele = $('#dayTime');
+        ele.datepicker({
+            format: 'yyyy-mm-dd',
+            // language: "zh-CN",
+            language: language,
+            startView:0,
+            forceParse: false,
+            autoclose: true,
+            minViewMode: 0,
+            maxViewMode: 2,
+            // endDate:new Date(),
+            todayHighlight:true
+        });
+        ele.val(new Date().Format("yyyy-MM-dd"));
+    }
+
+    function exportToExcel(){
+        var name = $("#csvTable").attr("name");
+        tableToCsv("csvTable",name);
+    }
+
+    var visibleNodes = [];
+    $("#deviceTreeSearch").change(function() {
+        visibleNodes= []
+        var deviceName = $("#deviceTreeSearch").val()
+        var zTree = $.fn.zTree.getZTreeObj("devTree");
+        var nodes = zTree.getNodes();
+        var allNodes = zTree.transformToArray(nodes);
+
+        $("#devTree li").hide();
+
+        if (deviceName=="") {
+            $("#devTree li").show();
+            visibleNodes = allNodes;
+            searchJudgment();
+            return;
+        }
+
+
+        for (let i = 0; i < allNodes.length; i++) {
+            if (allNodes[i].level == 1 && allNodes[i].name.includes(deviceName)) {
+                $("#" + allNodes[i].tId).show();
+                $("#" + allNodes[i].getParentNode().tId).show();
+                visibleNodes.push(allNodes[i]);
+            }
+        }
+        searchJudgment()
+    });
+
+    $("#globalSearch,#accurateSearch").change(function() {
+
+        searchJudgment();
+
+    });
+    var globalIsFlag = false;
+    function searchJudgment(){
+        globalIsFlag = false;
+        var globalIsChecked = $("#globalSearch").prop("checked");
+        var accurateSearchIsChecked = $("#accurateSearch").prop("checked");
+
+        $.fn.zTree.init($("#codeTree"), codeSettingTree, []);
+
+        let treeNode = devTree.getSelectedNodes()[0];
+        if(treeNode!=null && treeNode!=undefined){
+            if($("#codeFilter").val()==""){
+                initCodeTree(treeNode.id,treeNode.getParentNode().name,1);
+                return;
+            }
+        }
+        if(treeNode==null || treeNode==undefined){
+            if($("#codeFilter").val()==""){
+                return;
+            }
+        }
+        if (globalIsChecked) {
+            globalIsFlag = true;
+            var devNodes = []
+            for (let i = 0; i < visibleNodes.length; i++) {
+                var node = visibleNodes[i];
+                if(node.level==1){
+                    devNodes.push(node);
+                }
+            }
+            if(accurateSearchIsChecked){
+                globalCodeTree(devNodes,2);
+            }else{
+                globalCodeTree(devNodes,1);
+            }
+        } else {
+            // $("#devTree li").show();
+            // 执行未选中时的逻辑
+            if(treeNode==null || treeNode==undefined){
+                return;
+            }
+            if(accurateSearchIsChecked){
+                initCodeTree(treeNode.id,treeNode.getParentNode().name,2);
+            }else{
+                initCodeTree(treeNode.id,treeNode.getParentNode().name,1);
+            }
+        }
+
+    }
+
+    function codeTreeInit(){
+
+    }
+
+</script>
+</html>

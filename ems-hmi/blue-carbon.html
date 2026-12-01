@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Blue Carbon · пульт</title>
+<style>
+:root{--bg:#061430;--panel:#0b2148;--panel2:#0f2c5c;--line:#1c4a8a;--text:#e3eeff;--muted:#8fb0d8;--accent:#3aa0ff;--sun:#f5c542;--ok:#2fd47a;--bad:#ff5a5a;--off:#304764}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:"Segoe UI",Roboto,"Noto Sans",Arial,sans-serif;-webkit-user-select:none;user-select:none}
+body{display:flex;flex-direction:column;min-height:100vh;padding:16px;gap:14px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 18px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.brand{display:flex;align-items:center;gap:12px;font-size:24px;font-weight:600;letter-spacing:.5px}
+.brand svg{width:34px;height:34px}
+.brand small{display:block;font-size:13px;font-weight:400;color:var(--muted);letter-spacing:0}
+.meta{display:flex;align-items:center;gap:18px;color:var(--muted);font-size:15px;font-variant-numeric:tabular-nums}
+.conn{display:flex;align-items:center;gap:8px}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--off);flex:none}
+.dot.ok{background:var(--ok);box-shadow:0 0 10px var(--ok)}.dot.bad{background:var(--bad);box-shadow:0 0 10px var(--bad)}.dot.warn{background:var(--sun);box-shadow:0 0 10px var(--sun)}
+main{flex:1;display:grid;grid-template-columns:minmax(230px,1fr) minmax(0,2.2fr) minmax(230px,1fr);gap:14px;min-height:0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+/* широкий экран (шкаф): пульт ровно в экран, лишнее прокручивается внутри блоков */
+@media (min-width:1101px){body{height:100vh;min-height:0}main{grid-template-rows:minmax(0,1fr)}.panel{min-height:0;overflow:auto}}
+.panel h2{margin:0;font-size:15px;font-weight:600;color:var(--accent);text-transform:uppercase;letter-spacing:1px}
+.ring{position:relative;width:100%;max-width:140px;margin:0 auto;aspect-ratio:1}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring .v{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ring b{font-size:36px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+.ring span{color:var(--muted);font-size:13px;margin-top:4px}
+.obc{display:grid;gap:10px;padding:12px;border-radius:12px;background:var(--panel2)}
+.obc-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px;font-weight:600;color:var(--accent)}
+.obc-head span:last-child{color:var(--text);font-variant-numeric:tabular-nums}
+.obc-lamps{display:flex;gap:16px;font-size:14px}
+.obc-lamps span{display:flex;align-items:center;gap:8px}
+.obc-lamps .dot{width:14px;height:14px}
+.obc .big{min-height:42px;width:100%}
+.obc-lim{display:grid;gap:6px;font-size:14px;color:var(--muted)}
+.obc-lim b{color:var(--text);font-size:16px}
+.obc-lim input{width:100%;height:32px;accent-color:#3aa0ff;cursor:pointer}
+.obc small{color:var(--muted);font-size:12px;line-height:1.35}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kv div{background:var(--panel2);border-radius:10px;padding:10px 12px}
+.kv dt{color:var(--muted);font-size:13px}
+.kv dd{margin:4px 0 0;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+.kv dd small{font-size:13px;color:var(--muted);font-weight:400;margin-left:3px}
+.state{font-size:20px;font-weight:600;text-align:center;padding:10px;border-radius:10px;background:var(--panel2)}
+.flow{flex:1;min-height:300px}
+.flow svg{width:100%;height:100%}
+.node rect{fill:var(--panel2);stroke:var(--line);stroke-width:2}
+.node text{fill:var(--text);font-size:17px;text-anchor:middle}
+.node .val{font-size:22px;font-weight:600}
+.node .ico{fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.chip rect{fill:#0a1d3d;stroke:#24508f;stroke-width:1.5}
+.chip.on rect{stroke:#3aa0ff}
+.chip text{text-anchor:middle;fill:var(--muted);font-size:11px}
+.chip .cv{fill:var(--text);font-size:13px;font-weight:600}
+.wire{fill:none;stroke:var(--off);stroke-width:5;stroke-linecap:round}
+.wire.on{stroke-dasharray:10 12;animation:run 1s linear infinite}
+.wire.rev{animation-direction:reverse}
+@keyframes run{to{stroke-dashoffset:-22}}
+.lamps{display:grid;gap:8px}
+.lamp{display:flex;align-items:center;gap:12px;padding:9px 12px;background:var(--panel2);border-radius:10px;font-size:16px}
+.lamp .dot{width:18px;height:18px}
+.lamps h3{margin:6px 0 0;font-size:13px;color:var(--muted);font-weight:400}
+header{flex-wrap:wrap}
+.ctrls{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.big{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 18px;border:0;border-radius:12px;color:#fff;font:inherit;font-size:15px;font-weight:600;cursor:pointer;white-space:nowrap;transition:transform .08s,filter .15s}
+.big svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round}
+.big:active{transform:scale(.96)}.big:disabled{filter:grayscale(.8) brightness(.6);cursor:default}
+.b-on{background:#1f9d55}.b-off{background:#b8323a}.b-rst{background:#1c5fd1}
+.big.current{outline:3px solid #fff5;outline-offset:-3px}
+.modal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:9;padding:16px}
+.modal.open{display:flex}
+.dlg{width:min(440px,100%);background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:24px;display:grid;gap:16px;text-align:center}
+.dlg h3{margin:0;font-size:22px}.dlg p{margin:0;color:var(--muted);font-size:16px;line-height:1.45}
+.pin{display:flex;justify-content:center;gap:12px}
+.pin i{width:20px;height:20px;border-radius:50%;border:2px solid var(--accent)}.pin i.f{background:var(--accent)}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.pad button,.acts button{min-height:60px;border:0;border-radius:12px;background:var(--panel2);color:var(--text);font:inherit;font-size:24px;cursor:pointer}
+.pad button:active,.acts button:active{background:var(--line)}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:10px}.acts button{font-size:18px}
+.acts .go{background:var(--accent);color:#04162f;font-weight:600}
+.err{color:var(--bad);min-height:20px;font-size:15px}
+.b-stat{background:#f2b705;color:#1d1600;min-height:50px;padding:0 26px;font-size:16px}
+.b-stat svg{stroke:#1d1600;width:22px;height:22px}
+.b-stat.current{outline-color:#fff8}
+.stats{flex:1;display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto}
+.stats[hidden],.flow[hidden],.st-day[hidden]{display:none}
+.st-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.seg{display:flex;padding:3px;border-radius:10px;background:var(--panel2)}
+.seg button{min-height:36px;padding:0 14px;border:0;border-radius:8px;background:transparent;color:var(--muted);font:inherit;font-size:14px;cursor:pointer}
+.seg button.on{background:#f2b705;color:#1d1600;font-weight:600}
+.st-day{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:var(--muted)}
+.st-day input{min-height:36px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:inherit;font-size:14px;color-scheme:dark}
+.sb{min-height:36px;min-width:36px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:inherit;font-size:14px;cursor:pointer}
+.sb.go{background:#f2b705;border-color:#f2b705;color:#1d1600;font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.kpi{padding:10px 12px;border-radius:10px;background:var(--panel2);border-top:3px solid var(--c,#3aa0ff)}
+.kpi dt{color:var(--muted);font-size:12px}
+.kpi dd{margin:3px 0 0;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.kpi dd small{font-size:12px;color:var(--muted);font-weight:400;margin-left:3px}
+.kpi p{margin:2px 0 0;color:var(--muted);font-size:11px}
+.chart{position:relative;flex:none;border-radius:10px;background:var(--panel2);padding:8px}
+.chart.small{}
+.chart svg{display:block;width:100%;height:auto}
+.chart text{fill:var(--muted);font-size:11px}
+.chart .lg text{font-size:12px;fill:var(--text)}
+.chart .tip text{fill:var(--text);font-size:12px}
+.chart .empty{fill:var(--muted);font-size:14px}
+.st-note{color:var(--muted);font-size:12px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:14px 22px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);font-size:17px;display:none;z-index:10}
+@media (max-width:1100px){main{grid-template-columns:1fr 1fr}.center{grid-column:1/-1;order:-1}}
+@media (max-width:1100px){.ctrls{order:3;width:100%}}
+@media (max-width:700px){main{grid-template-columns:1fr}.big{flex:1;padding:0 10px}.meta .clock{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 34 34"><circle cx="17" cy="17" r="15" fill="none" stroke="#3aa0ff" stroke-width="3"/><path d="M19 6 11 19h6l-2 9 8-13h-6z" fill="#3aa0ff"/></svg>
+    <div>Blue Carbon<small>Школьная солнечная электростанция</small></div>
+  </div>
+  <div class="ctrls">
+    <button class="big b-on" id="btnOn"><svg viewBox="0 0 34 34"><path d="M17 4v12M9 9a11 11 0 1 0 16 0"/></svg>Включить ESS</button>
+    <button class="big b-off" id="btnOff"><svg viewBox="0 0 34 34"><rect x="8" y="8" width="18" height="18" rx="3"/></svg>Выключить ESS</button>
+    <button class="big b-rst" id="btnRst"><svg viewBox="0 0 34 34"><path d="M27 17a10 10 0 1 1-3-7.1M27 5v6h-6"/></svg>Рестарт</button>
+    <button class="big b-stat" id="btnStat"><svg viewBox="0 0 34 34"><path d="M5 29h24M9 25V15M17 25V7M25 25v-6"/></svg><span id="btnStatTxt">Статистика</span></button>
+  </div>
+  <div class="meta"><span class="clock" id="clock">--:--</span><span class="conn"><i class="dot" id="connDot"></i><span id="connText">Подключение…</span></span></div>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>Батарея</h2>
+    <div class="ring">
+      <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="#1d3a66" stroke-width="12"/><circle id="socArc" cx="60" cy="60" r="52" fill="none" stroke="#3aa0ff" stroke-width="12" stroke-linecap="round" stroke-dasharray="0 327"/></svg>
+      <div class="v"><b id="soc">--</b><span>SOC, %</span></div>
+    </div>
+    <dl class="kv">
+      <div><dt>SOH</dt><dd id="soh">—</dd></div>
+      <div><dt>Циклы</dt><dd id="cycles">—</dd></div>
+      <div><dt>Напряжение</dt><dd><span id="volt">--</span><small>В</small></dd></div>
+      <div><dt>Температура</dt><dd><span id="temp">--</span><small>°C</small></dd></div>
+    </dl>
+    <div class="state" id="state">—</div>
+    <div class="obc">
+      <div class="obc-head"><span>Заряд от сети (OBC)</span><span id="obcPow">—</span></div>
+      <div class="obc-lamps"><span><i class="dot" id="lObc1"></i>OBC 1</span><span><i class="dot" id="lObc2"></i>OBC 2</span></div>
+      <button class="big b-off" id="btnObc">Остановить OBC</button>
+      <label class="obc-lim">
+        <span>Заряжать от сети до <b id="limTxt">—</b></span>
+        <input type="range" id="lim" min="3.15" max="3.40" step="0.01" value="3.35" aria-label="Уровень заряда от сети">
+      </label>
+      <small id="limHint">—</small>
+    </div>
+  </section>
+
+  <section class="panel center">
+    <h2 id="centerTitle">Поток энергии</h2>
+    <div class="stats" id="stats" hidden>
+      <div class="st-tools">
+        <div class="seg"><button data-mode="day" class="on">День</button><button data-mode="range">Период</button></div>
+        <span class="st-day" id="dayTools">
+          <button class="sb" id="dPrev" aria-label="Предыдущий день">‹</button>
+          <input type="date" id="dDay" aria-label="День">
+          <button class="sb" id="dNext" aria-label="Следующий день">›</button>
+          <button class="sb" id="dToday">Сегодня</button>
+        </span>
+        <span class="st-day" id="rangeTools" hidden>
+          <input type="date" id="rFrom" aria-label="С"> — <input type="date" id="rTo" aria-label="По">
+          <button class="sb" id="r7">7 дней</button><button class="sb" id="r30">30 дней</button><button class="sb go" id="rGo">Показать</button>
+        </span>
+      </div>
+      <div class="kpis" id="kpis"></div>
+      <div class="chart" id="chartMain"></div>
+      <div class="chart small" id="chartSoc"></div>
+      <div class="st-note" id="stNote"></div>
+    </div>
+    <div class="flow">
+      <svg viewBox="0 0 640 440" preserveAspectRatio="xMidYMid meet">
+        <path id="wSun" class="wire" d="M150 70 H320 V160"/>
+        <path id="wGrid" class="wire" d="M490 70 H320 V160"/>
+        <path id="wBat" class="wire" d="M320 220 V370 H150"/>
+        <path id="wLoad" class="wire" d="M320 220 V370 H490"/>
+        <g class="node"><rect x="20" y="20" width="160" height="100" rx="14"/>
+          <g class="ico" stroke="#f5c542" transform="translate(84 32)"><circle cx="16" cy="16" r="7"/><path d="M16 2v4M16 26v4M2 16h4M26 16h4M6 6l3 3M23 23l3 3M6 26l3-3M23 9l3-3"/></g>
+          <text x="100" y="85">Солнце</text><text class="val" x="100" y="110" id="pvTxt" fill="#f5c542">--</text></g>
+        <g class="node"><rect x="460" y="20" width="160" height="100" rx="14"/>
+          <g class="ico" stroke="#8fb0d8" transform="translate(524 30)"><path d="M16 2 8 32M16 2l8 30M10 12h12M8 22h16M4 22h24"/></g>
+          <text x="540" y="85">Сеть</text><text class="val" x="540" y="110" id="gridTxt">--</text></g>
+        <g class="node"><rect x="270" y="150" width="100" height="80" rx="14" style="stroke:#3aa0ff"/>
+          <g class="ico" stroke="#3aa0ff" transform="translate(304 164)"><rect x="0" y="0" width="32" height="26" rx="4"/><path d="M6 18c4-10 8 4 12-6s4-2 8-4"/></g>
+          <text x="320" y="216" style="font-size:14px;fill:#8fb0d8">Инвертор</text></g>
+        <g class="node"><rect x="20" y="320" width="160" height="100" rx="14"/>
+          <g class="ico" stroke="#3aa0ff" transform="translate(82 332)"><rect x="2" y="4" width="32" height="20" rx="3"/><path d="M34 11v6"/><rect id="batFill" x="5" y="7" width="0" height="14" style="fill:#3aa0ff;stroke:none"/></g>
+          <text x="100" y="385">Батарея</text><text class="val" x="100" y="410" id="batTxt" fill="#3aa0ff">--</text></g>
+        <g class="node"><rect x="460" y="320" width="160" height="100" rx="14"/>
+          <g class="ico" stroke="#2fd47a" transform="translate(522 330)"><path d="M2 14 18 2l16 12M6 12v16h24V12M14 28v-8h8v8"/></g>
+          <text x="540" y="385">Школа</text><text class="val" x="540" y="410" id="loadTxt" fill="#2fd47a">--</text></g>
+        <g id="pvChips"></g><g id="bmsChips"></g><g id="phChips"></g>
+      </svg>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Состояние станции</h2>
+    <div class="lamps">
+      <div class="lamp"><i class="dot" id="lRun"></i>Работа</div>
+      <div class="lamp"><i class="dot" id="lChg"></i>Заряд</div>
+      <div class="lamp"><i class="dot" id="lDsg"></i>Разряд</div>
+      <h3>Оборудование</h3>
+      <div class="lamp"><i class="dot" id="lPcs"></i>Инвертор (PCS)</div>
+      <div class="lamp"><i class="dot" id="lBms"></i>Батарея (BMS)</div>
+      <div class="lamp"><i class="dot" id="lCm"></i>Связь с оборудованием</div>
+      <h3>Защита</h3>
+      <div class="lamp"><i class="dot" id="lTemp"></i>Температура батареи</div>
+      <div class="lamp"><i class="dot" id="lFire"></i>Пожарная система</div>
+    </div>
+  </section>
+</main>
+
+<div class="modal" id="modal"><div class="dlg">
+  <h3 id="mTitle">Подтвердите</h3>
+  <p id="mText"></p>
+  <div class="pin" id="pinDots"><i></i><i></i><i></i><i></i></div>
+  <div class="pad" id="pad"></div>
+  <div class="err" id="mErr"></div>
+  <div class="acts"><button id="mCancel">Отмена</button><button class="go" id="mGo">Выполнить</button></div>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ---- Настройки ----
+var CFG = {
+  pin: "__PIN__",          // PIN для кнопок управления
+  nominalAh: 0,            // номинальная ёмкость батареи, А·ч (для SOH). 0 = не показывать
+  cyclesCode: "",          // код точки числа циклов, например "yc-21-20"; пусто = не показывать
+  staleMs: 15000           // данные старше — считаем связь потерянной
+};
+// Точки шлюза: yc-<устройство>-<номер>, yx-<устройство>-<номер>
+var P = {
+  sysState:"yc-61-0", grid:"yc-61-1", load:"yc-61-2", soc:"yc-61-10", pv:"yc-61-13", pcs:"yc-61-23",
+  volt:"yc-21-0", cur:"yc-21-1", fullAh:"yc-21-6", temp:"yc-21-13", essOn:"yc-60-0",
+  pcsSt:"yx-62-3", bmsSt:"yx-62-4", tempAl:"yx-62-7", pcsFault:"yx-62-8", cmOff:"yx-62-9", fire:"yx-62-10",
+  // Заряд от сети двумя OBC (скрипт шлюза Can_Charge_Run): вкл/выкл, старт/стоп по мин. напряжению ячейки
+  obcEn:"yc-60-21", obcStart:"yc-60-24", obcStop:"yc-60-25", obcPow:"yc-61-80", obc1:"yc-71-3", obc2:"yc-71-26"
+};
+var CMD = { on:{code:"yc-60-0",val:1}, off:{code:"yc-60-0",val:0}, restart:{code:"yc-60-3",val:1} };
+
+// Включённые устройства читаются из Device.cfg шлюза (флаг «使用标志»): стринги PV1–10 (11–20),
+// BMS1–10 (21–30), вводные счётчики нагрузки школы 55–59 (фазы A/B/C — точки 7/8/9, кВт).
+var DEV = { pv: [11], bms: [21], meter: 0 };
+function loadDevices(done){
+  var x = new XMLHttpRequest();
+  x.open("POST", "/file/getFileData");
+  x.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+  x.timeout = 8000;
+  x.onload = function(){
+    try {
+      var rows = JSON.parse(x.responseText), pv = [], bms = [], meter = 0;
+      rows.forEach(function(r){
+        var p = String(r).split(","), id = +p[1];
+        if (p[2] !== "1") return;
+        if (id >= 11 && id <= 20) pv.push(id);
+        else if (id >= 21 && id <= 30) bms.push(id);
+        else if (id >= 55 && id <= 59 && !meter) meter = id;
+      });
+      DEV = { pv: pv, bms: bms, meter: meter };
+    } catch(e) {}
+    done();
+  };
+  x.onerror = x.ontimeout = function(){ done(); };
+  x.send("tableName=Device.cfg");
+}
+
+var $ = function(id){return document.getElementById(id)};
+var V = {}, lastData = 0, ws = null;
+
+function codes(){
+  var l=[]; for (var k in P) l.push(P[k]); if (CFG.cyclesCode) l.push(CFG.cyclesCode);
+  DEV.pv.forEach(function(d){ l.push("yc-"+d+"-2"); });
+  DEV.bms.forEach(function(d){ l.push("yc-"+d+"-0"); });
+  if (DEV.meter) [7,8,9].forEach(function(i){ l.push("yc-"+DEV.meter+"-"+i); });
+  return l;
+}
+
+// Маленькие плитки в схеме: items = [{label, value}], до 6 штук в 2 ряда по 3 (иначе 5 + «+N»)
+var SVGNS = "http://www.w3.org/2000/svg";
+function chips(gid, x0, y0, items, up){
+  var g = $(gid); while (g.firstChild) g.removeChild(g.firstChild);
+  if (!items.length) return;
+  if (items.length > 6) { var more = items.length - 5; items = items.slice(0,5).concat([{label:"ещё", value:"+"+more}]); }
+  var per = Math.min(3, items.length), w = 50, h = 34, gap = 5;
+  var rows = Math.ceil(items.length / per), totalW = per*w + (per-1)*gap, sx = x0 + (160 - totalW)/2;
+  items.forEach(function(it, i){
+    var r = Math.floor(i / per), c = i % per;
+    var y = up ? y0 - (rows - r)*(h + gap) : y0 + r*(h + gap);
+    var e = document.createElementNS(SVGNS, "g");
+    e.setAttribute("class", "chip" + (it.on ? " on" : ""));
+    e.setAttribute("transform", "translate(" + (sx + c*(w+gap)) + "," + y + ")");
+    e.innerHTML = '<rect width="'+w+'" height="'+h+'" rx="7"/><text x="'+(w/2)+'" y="13">'+it.label+'</text><text class="cv" x="'+(w/2)+'" y="28">'+it.value+'</text>';
+    g.appendChild(e);
+  });
+}
+function num(c, digits){ return has(c) ? (Math.round(Math.abs(n(c)) * Math.pow(10,digits)) / Math.pow(10,digits)).toFixed(digits) : "—"; }
+function renderChips(){
+  chips("pvChips", 20, 128, DEV.pv.map(function(d){ var c="yc-"+d+"-2"; return {label:"PV"+(d-10)+" кВт", value:num(c,1), on: has(c) && Math.abs(n(c))>0.05}; }), false);
+  chips("bmsChips", 20, 312, DEV.bms.map(function(d){ var c="yc-"+d+"-0"; return {label:"BMS"+(d-20)+" В", value:has(c)?Math.round(n(c)):"—", on: has(c) && n(c)>0}; }), true);
+  chips("phChips", 460, 312, [1,2,3].map(function(ph, i){ var c = DEV.meter ? "yc-"+DEV.meter+"-"+(7+i) : ""; return {label:"L"+ph+" кВт", value: c ? num(c,1) : "—", on: c && has(c) && Math.abs(n(c))>0.05}; }), true);
+}
+function req(){
+  return {a:1,b:codes().map(function(c){var p=c.split("-");return {type:p[0]==="yc"?4:5,pid:+p[1],id:+p[2]};})};
+}
+function user(){ try { return (localStorage.userInfo||"").split(",")[0] || "panel"; } catch(e){ return "panel"; } }
+function connect(){
+  var proto = location.protocol === "https:" ? "wss://" : "ws://";
+  try { ws = new WebSocket(proto + location.host + "/customRealdata/" + encodeURIComponent(user())); }
+  catch(e){ setTimeout(connect, 3000); return; }
+  ws.onopen = function(){ ws.send(JSON.stringify(req())); };
+  ws.onmessage = function(m){
+    try { var d = JSON.parse(m.data); } catch(e){ return; }
+    (d.realInfoYc||[]).concat(d.realInfoYx||[]).forEach(function(x){ V[x.dataCode] = +x.dataValue; });
+    lastData = Date.now(); render();
+  };
+  ws.onclose = function(){ ws = null; setTimeout(connect, 3000); };
+  ws.onerror = function(){ try{ws.close();}catch(e){} };
+}
+function n(c){ return V[c]; }
+function has(c){ return typeof V[c] === "number" && !isNaN(V[c]); }
+function kw(x){ return (Math.round(Math.abs(x)*10)/10).toFixed(1) + " кВт"; }
+function lamp(id, cls){ $(id).className = "dot" + (cls ? " " + cls : ""); }
+function wire(id, p, revWhenNegative){
+  var e = $(id), on = has(p.c) && Math.abs(n(p.c)) > 0.05;
+  e.setAttribute("class", "wire" + (on ? " on" : "") + (on && (n(p.c) < 0) === revWhenNegative ? " rev" : ""));
+  e.style.stroke = on ? p.color : "";
+}
+function render(){
+  var soc = n(P.soc);
+  if (has(P.soc)) {
+    $("soc").textContent = Math.round(soc);
+    $("socArc").setAttribute("stroke-dasharray", (3.267*Math.max(0,Math.min(100,soc))).toFixed(1) + " 327");
+    $("socArc").setAttribute("stroke", soc < 20 ? "#ff5a5a" : soc < 40 ? "#f5c542" : "#3aa0ff");
+    $("batFill").setAttribute("width", (26*soc/100).toFixed(1));
+  }
+  if (CFG.nominalAh > 0 && has(P.fullAh)) $("soh").innerHTML = Math.min(100, Math.round(n(P.fullAh)/CFG.nominalAh*100)) + "<small>%</small>";
+  if (CFG.cyclesCode && has(CFG.cyclesCode)) $("cycles").textContent = Math.round(n(CFG.cyclesCode));
+  if (has(P.volt)) $("volt").textContent = Math.round(n(P.volt));
+  if (has(P.temp)) $("temp").textContent = Math.round(n(P.temp));
+
+  var st = n(P.sysState);
+  var names = {0:"Система выключена",1:"Разряд — питаем школу",2:"Заряд батареи",3:"Батарея полностью заряжена",4:"Ожидание"};
+  $("state").textContent = names[st] || "—";
+  lamp("lRun", st === 0 ? "bad" : has(P.sysState) ? "ok" : "");
+  lamp("lChg", st === 2 ? "ok" : "");
+  lamp("lDsg", st === 1 ? "ok" : "");
+  lamp("lPcs", !has(P.pcsSt) ? "" : (n(P.pcsSt) || n(P.pcsFault)) ? "bad" : "ok");
+  lamp("lBms", !has(P.bmsSt) ? "" : n(P.bmsSt) ? "bad" : "ok");
+  lamp("lCm",  !has(P.cmOff) ? "" : n(P.cmOff) ? "bad" : "ok");
+  lamp("lTemp",!has(P.tempAl)? "" : n(P.tempAl) ? "bad" : "ok");
+  lamp("lFire",!has(P.fire)  ? "" : n(P.fire) ? "bad" : "ok");
+
+  var pcs = n(P.pcs); // +разряд / -заряд
+  $("pvTxt").textContent = has(P.pv) ? kw(n(P.pv)) : "--";
+  $("gridTxt").textContent = has(P.grid) ? kw(n(P.grid)) : "--";
+  $("loadTxt").textContent = has(P.load) ? kw(n(P.load)) : "--";
+  $("batTxt").textContent = has(P.pcs) ? (pcs < -0.05 ? "заряд " : pcs > 0.05 ? "разряд " : "") + kw(pcs) : "--";
+  wire("wSun", {c:P.pv, color:"#f5c542"}, false);
+  wire("wGrid", {c:P.grid, color:"#8fb0d8"}, true);
+  wire("wLoad", {c:P.load, color:"#2fd47a"}, false);
+  // батарея: заряд — поток к батарее, разряд — от батареи к инвертору
+  var e = $("wBat"), on = has(P.pcs) && Math.abs(pcs) > 0.05;
+  e.setAttribute("class", "wire" + (on ? " on" : "") + (on && pcs > 0 ? " rev" : ""));
+  e.style.stroke = on ? "#3aa0ff" : "";
+
+  renderChips();
+  renderObc();
+
+  var ess = n(P.essOn);
+  $("btnOn").classList.toggle("current", ess === 1);
+  $("btnOff").classList.toggle("current", ess === 0);
+}
+function tick(){
+  var d = new Date(), p = function(x){return (x<10?"0":"")+x};
+  $("clock").textContent = p(d.getDate())+"."+p(d.getMonth()+1)+"."+d.getFullYear()+"  "+p(d.getHours())+":"+p(d.getMinutes());
+  var fresh = lastData && Date.now()-lastData < CFG.staleMs;
+  $("connDot").className = "dot " + (fresh ? "ok" : lastData ? "bad" : "warn");
+  $("connText").textContent = fresh ? "Данные онлайн" : lastData ? "Нет данных" : "Подключение…";
+  if (lastData && !fresh && ws) { try { ws.close(); } catch(e){} }
+}
+
+// ---- Команды с PIN и подтверждением ----
+var pending = null, entered = "";
+var TEXT = {
+  on:["Включить ESS?","Накопитель начнёт работать: заряжаться от солнца и питать школу."],
+  off:["Выключить ESS?","Накопитель остановится. Школа будет питаться только от сети."],
+  restart:["Рестарт инвертора?","Если инвертор в аварии — авария сбросится и он запустится заново (около 10 секунд). Если аварии нет — ничего не произойдёт."]
+};
+function dots(){ var i=$("pinDots").children; for (var k=0;k<i.length;k++) i[k].className = k<entered.length ? "f" : ""; }
+// pending = {writes: [[код, значение], ...], cancel: fn}
+function ask(title, text, writes, onCancel){
+  pending = { writes: writes, cancel: onCancel }; entered = ""; dots(); $("mErr").textContent = "";
+  $("mTitle").textContent = title; $("mText").textContent = text;
+  $("modal").classList.add("open");
+}
+function openCmd(name){ ask(TEXT[name][0], TEXT[name][1], [[CMD[name].code, CMD[name].val]]); }
+function closeCmd(cancelled){
+  $("modal").classList.remove("open");
+  if (cancelled && pending && pending.cancel) pending.cancel();
+  pending = null;
+}
+function toast(t, bad){ var e=$("toast"); e.textContent=t; e.style.borderColor = bad ? "#ff5a5a" : "#2fd47a"; e.style.display="block"; clearTimeout(e._t); e._t=setTimeout(function(){e.style.display="none"},3500); }
+// Уставки пишутся по одной, по порядку (как в интерфейсе шлюза: /realData/ycRemoteSettingData id/pid/data)
+function send(writes){
+  var i = 0;
+  (function next(){
+    if (i >= writes.length) { toast("Команда отправлена"); return; }
+    var p = writes[i][0].split("-"), body = "id=" + p[2] + "&pid=" + p[1] + "&data=" + writes[i][1];
+    var x = new XMLHttpRequest();
+    x.open("POST", "/realData/ycRemoteSettingData");
+    x.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+    x.onload = function(){ if (x.status !== 200) { toast("Ошибка шлюза: " + x.status, true); return; } i++; next(); };
+    x.onerror = function(){ toast("Нет связи со шлюзом", true); };
+    x.send(body);
+  })();
+}
+function go(){
+  if (entered !== CFG.pin) { $("mErr").textContent = "Неверный PIN"; entered = ""; dots(); return; }
+  var w = pending.writes; closeCmd(false); send(w);
+}
+
+// Примерный SOC батареи LFP по напряжению ячейки в конце заряда (кривая плоская — значение ориентировочное)
+var LFP = [[3.15,10],[3.20,20],[3.25,40],[3.28,60],[3.30,75],[3.33,90],[3.35,95],[3.40,100]];
+function pctFromV(v){
+  if (v <= LFP[0][0]) return LFP[0][1];
+  for (var i = 1; i < LFP.length; i++) if (v <= LFP[i][0]) {
+    var a = LFP[i-1], b = LFP[i];
+    return Math.round(a[1] + (b[1]-a[1]) * (v-a[0]) / (b[0]-a[0]));
+  }
+  return 100;
+}
+var HYST = 0.05, limBusy = false;
+function limLabel(v){
+  $("limTxt").textContent = "≈" + pctFromV(v) + " %";
+  $("limHint").textContent = "Заряд начнётся, когда ячейка ниже " + (v - HYST).toFixed(2) + " В, и остановится на " + v.toFixed(2) + " В. Процент примерный.";
+}
+function renderObc(){
+  var en = n(P.obcEn), b = $("btnObc");
+  b.textContent = en === 0 ? "Включить OBC" : "Остановить OBC";
+  b.className = "big " + (en === 0 ? "b-on" : "b-off");
+  [P.obc1, P.obc2].forEach(function(c, i){ lamp(i ? "lObc2" : "lObc1", !has(c) ? "" : n(c) === 2 ? "ok" : ""); });
+  $("obcPow").textContent = en === 0 ? "выключен" : has(P.obcPow) && n(P.obcPow) > 0.05 ? kw(n(P.obcPow)) : "ожидание";
+  if (!limBusy && has(P.obcStop)) {
+    $("lim").value = n(P.obcStop); limLabel(n(P.obcStop));
+    if (has(P.obcStart)) $("limHint").textContent = "Сейчас: заряд начинается ниже " + n(P.obcStart).toFixed(2) + " В на ячейку и останавливается на " + n(P.obcStop).toFixed(2) + " В. Процент примерный.";
+  }
+}
+(function(){
+  var pad = $("pad"), keys = ["1","2","3","4","5","6","7","8","9","⌫","0","✓"];
+  keys.forEach(function(k){
+    var b = document.createElement("button"); b.textContent = k;
+    b.onclick = function(){
+      $("mErr").textContent = "";
+      if (k === "⌫") entered = entered.slice(0,-1);
+      else if (k === "✓") return go();
+      else if (entered.length < 4) entered += k;
+      dots();
+    };
+    pad.appendChild(b);
+  });
+  $("mCancel").onclick = function(){ closeCmd(true); }; $("mGo").onclick = go;
+  $("modal").onclick = function(e){ if (e.target === this) closeCmd(true); };
+  $("btnOn").onclick = function(){ openCmd("on"); };
+  $("btnOff").onclick = function(){ openCmd("off"); };
+  $("btnRst").onclick = function(){ openCmd("restart"); };
+  $("btnObc").onclick = function(){
+    var on = n(P.obcEn) === 0;
+    ask(on ? "Включить OBC?" : "Остановить OBC?",
+        on ? "Оба зарядных модуля снова будут заряжать батарею от сети по уставкам ниже."
+           : "Оба зарядных модуля перестанут заряжать батарею от сети, пока их снова не включат.",
+        [["yc-60-21", on ? 1 : 0]]);
+  };
+  var lim = $("lim");
+  lim.oninput = function(){ limBusy = true; limLabel(+lim.value); };
+  lim.onchange = function(){
+    var v = +(+lim.value).toFixed(2), old = has(P.obcStop) ? n(P.obcStop) : v;
+    var start = [P.obcStart, (v - HYST).toFixed(2)], stop = [P.obcStop, v.toFixed(2)];
+    // повышаем — сначала стоп, понижаем — сначала старт, чтобы старт всегда оставался ниже стопа
+    ask("Заряжать от сети до ≈" + pctFromV(v) + " %?",
+        "Заряд от сети начнётся, когда ячейка ниже " + (v - HYST).toFixed(2) + " В, и остановится на " + v.toFixed(2) + " В.",
+        v >= old ? [stop, start] : [start, stop],
+        function(){ limBusy = false; renderObc(); });
+    pending.done = true;
+  };
+  // после отправки ползунок снова следует за шлюзом
+  var origGo = go;
+  go = function(){ var wasLim = pending && pending.done; origGo(); if (wasLim && !pending) setTimeout(function(){ limBusy = false; }, 4000); };
+  $("mGo").onclick = function(){ go(); };
+})();
+// Внутри RealDataShow рамка изначально прозрачная — показываем её (как делает JScript.js шлюза)
+try { var fr = parent.document.getElementsByName("svgiframe"); if (fr.length === 1) { fr[0].style.opacity = 1; fr[0].setAttribute("scrolling", "auto"); } } catch(e){}
+tick(); setInterval(tick, 2000);
+loadDevices(function(){ renderChips(); connect(); });
+
+// ---- Статистика: история шлюза (/hisdata/getHisDataOneDay). Сутки и часы — по часам шлюза. ----
+(function(){
+  var GW_UTC = 6;   // часовой пояс шлюза: Asia/Bishkek (до 30.11.2026 был Asia/Shanghai, UTC+8)
+  var H = { pv:"yc-61-13", load:"yc-61-2", bat:"yc-61-23", grid:"yc-61-1", soc:"yc-61-10", obc1:"yc-61-80", obc2:"yc-61-81" };
+  var C = { pv:"#f5c542", load:"#2fd47a", bat:"#3aa0ff", grid:"#8fb0d8", obc:"#c084fc" };
+  var cache = {}, mode = "day", shown = false, timer = null, busy = 0;
+
+  function pad(x){ return (x < 10 ? "0" : "") + x; }
+  function iso(d){ return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate()); }
+  function gwToday(){ return iso(new Date(Date.now() + (GW_UTC*60 + new Date().getTimezoneOffset()) * 60000)); }
+  function addDays(s, k){ var p = s.split("-"); return iso(new Date(+p[0], p[1]-1, +p[2] + k)); }
+  function ddmm(s){ var p = s.split("-"); return p[2] + "." + p[1]; }
+  function hhmm(ts){ return pad(Math.floor(ts/3600)) + ":" + pad(Math.floor(ts%3600/60)); }
+  function fx(v, d){ var m = Math.pow(10, d); return (Math.round(v*m)/m).toFixed(d); }
+  function nice(x){ if (!(x > 0)) return 1; var p = Math.pow(10, Math.floor(Math.log(x)/Math.LN10)), f = x/p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; }
+
+  function fetchDay(day, codes){
+    var key = day + "|" + codes.join(",");
+    if (cache[key] && day !== gwToday()) return Promise.resolve(cache[key]);
+    return new Promise(function(res, rej){
+      var x = new XMLHttpRequest();
+      x.open("POST", "/hisdata/getHisDataOneDay");
+      x.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+      x.timeout = 30000;
+      x.onload = function(){
+        try {
+          var r = JSON.parse(x.responseText), out = {};
+          codes.forEach(function(c){ out[c] = []; });
+          (r.list || []).forEach(function(p){ var c = "yc-" + p.devid + "-" + p.id; if (out[c]) out[c].push([+p.ts, +p.data]); });
+          for (var c in out) out[c].sort(function(a, b){ return a[0] - b[0]; });
+          cache[key] = out; res(out);
+        } catch(e) { rej(e); }
+      };
+      x.onerror = x.ontimeout = function(){ rej(new Error("net")); };
+      x.send("beginTime=" + encodeURIComponent(day) + "&codes=" + encodeURIComponent(codes.join(",")));
+    });
+  }
+  // Энергия, кВт·ч: площадь под кривой мощности; разрывы больше 15 минут не считаем
+  function energy(pts, f){
+    var e = 0;
+    for (var i = 1; i < pts.length; i++) { var dt = pts[i][0] - pts[i-1][0]; if (dt > 0 && dt <= 900) e += (f(pts[i-1][1]) + f(pts[i][1])) / 2 * dt / 3600; }
+    return e;
+  }
+  var pos = function(v){ return v > 0 ? v : 0; }, neg = function(v){ return v < 0 ? -v : 0; };
+  function sumSeries(a, b){
+    var m = {}; a.concat(b).forEach(function(p){ m[p[0]] = (m[p[0]] || 0) + p[1]; });
+    return Object.keys(m).map(function(t){ return [+t, m[t]]; }).sort(function(x, y){ return x[0] - y[0]; });
+  }
+  function kpi(label, val, unit, color, sub){
+    return '<dl class="kpi" style="--c:' + color + '"><dt>' + label + '</dt><dd>' + val + '<small>' + unit + '</small></dd>' + (sub ? '<p>' + sub + '</p>' : '') + '</dl>';
+  }
+  function nearest(pts, t){
+    var lo = 0, hi = pts.length - 1; if (hi < 0) return null;
+    while (hi - lo > 1) { var m = (lo + hi) >> 1; if (pts[m][0] < t) lo = m; else hi = m; }
+    return Math.abs(pts[lo][0] - t) <= Math.abs(pts[hi][0] - t) ? pts[lo] : pts[hi];
+  }
+  function legend(series, L){
+    var s = '<g class="lg">', lx = L;
+    series.forEach(function(se){ s += '<rect x="' + lx + '" y="5" width="10" height="10" rx="2" fill="' + se.color + '"/><text x="' + (lx+14) + '" y="14">' + se.name + '</text>'; lx += 26 + se.name.length * 6.4; });
+    return s + '</g>';
+  }
+
+  // Линейный график за сутки (ось X — 00:00…24:00 по часам шлюза) с подсказкой при наведении/касании
+  function lineChart(el, series, o){
+    var W = 600, Hh = o.h || 190, L = 44, R = 20, T = 24, B = 22, w = W - L - R, h = Hh - T - B, all = [];
+    series.forEach(function(s){ s.pts.forEach(function(p){ all.push(p[1]); }); });
+    if (!all.length) { el.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + Hh + '"><text class="empty" x="' + W/2 + '" y="' + Hh/2 + '" text-anchor="middle">Нет данных за этот день</text></svg>'; return; }
+    var lo = o.ymin != null ? o.ymin : Math.min(0, Math.min.apply(null, all)), hi = o.ymax != null ? o.ymax : Math.max(1, Math.max.apply(null, all));
+    var step = nice((hi - lo) / 4); lo = Math.floor(lo/step) * step; hi = Math.ceil(hi/step) * step;
+    var X = function(t){ return L + t / 86400 * w; }, Y = function(v){ return T + (hi - v) / (hi - lo) * h; };
+    var s = '<svg viewBox="0 0 ' + W + ' ' + Hh + '">';
+    for (var v = lo; v <= hi + 1e-9; v += step) s += '<line x1="' + L + '" x2="' + (W-R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="' + (Math.abs(v) < 1e-9 ? '#3b5f94' : '#1a3866') + '"/><text x="' + (L-6) + '" y="' + (Y(v)+4) + '" text-anchor="end">' + fx(v, step < 1 ? 1 : 0) + '</text>';
+    for (var hr = 0; hr <= 24; hr += 3) s += '<line x1="' + X(hr*3600) + '" x2="' + X(hr*3600) + '" y1="' + T + '" y2="' + (T+h) + '" stroke="#16325c"/><text x="' + X(hr*3600) + '" y="' + (Hh-6) + '" text-anchor="middle">' + pad(hr) + ':00</text>';
+    series.forEach(function(se){
+      var d = '', prev = null;
+      se.pts.forEach(function(p){ d += (prev === null || p[0] - prev[0] > 900 ? 'M' : 'L') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1); prev = p; });
+      s += '<path d="' + d + '" fill="none" stroke="' + se.color + '" stroke-width="2" stroke-linejoin="round"/>';
+    });
+    s += legend(series, L) + '<text x="' + (W-R) + '" y="14" text-anchor="end">' + o.unit + '</text>';
+    s += '<g class="tip" visibility="hidden"><line y1="' + T + '" y2="' + (T+h) + '" stroke="#9fc3ff" stroke-dasharray="3 3"/><rect rx="6" fill="#0a1d3d" stroke="#3aa0ff"/><text></text></g>';
+    s += '<rect class="hit" x="' + L + '" y="' + T + '" width="' + w + '" height="' + h + '" fill="transparent"/></svg>';
+    el.innerHTML = s;
+    var svg = el.querySelector("svg"), tip = svg.querySelector(".tip"), hit = svg.querySelector(".hit");
+    function move(ev){
+      var r = svg.getBoundingClientRect(), cx = ev.touches ? ev.touches[0].clientX : ev.clientX;
+      var t = Math.max(0, Math.min(86399, ((cx - r.left) / r.width * W - L) / w * 86400)), lines = [hhmm(t)];
+      series.forEach(function(se){ var p = nearest(se.pts, t); if (p && Math.abs(p[0] - t) < 900) lines.push(se.name + ": " + fx(p[1], 1) + " " + (o.tipUnit || o.unit)); });
+      var x = X(t), tx = x + 175 > W ? x - 173 : x + 8, ln = tip.querySelector("line"), rc = tip.querySelector("rect");
+      ln.setAttribute("x1", x); ln.setAttribute("x2", x);
+      tip.querySelector("text").innerHTML = lines.map(function(l, i){ return '<tspan x="' + (tx+8) + '" y="' + (T+16+i*15) + '">' + l + '</tspan>'; }).join("");
+      rc.setAttribute("x", tx); rc.setAttribute("y", T + 3); rc.setAttribute("width", 165); rc.setAttribute("height", lines.length * 15 + 8);
+      tip.setAttribute("visibility", "visible");
+    }
+    hit.addEventListener("mousemove", move);
+    hit.addEventListener("touchstart", move, { passive: true });
+    hit.addEventListener("touchmove", move, { passive: true });
+    hit.addEventListener("mouseleave", function(){ tip.setAttribute("visibility", "hidden"); });
+  }
+
+  // Столбики по дням (для периода)
+  function barChart(el, labels, rows, unit){
+    var W = 600, Hh = 230, L = 44, R = 10, T = 24, B = 26, w = W - L - R, h = Hh - T - B, max = 1;
+    rows.forEach(function(r){ r.vals.forEach(function(v){ if (v > max) max = v; }); });
+    var step = nice(max / 4); max = Math.ceil(max / step) * step;
+    var n = labels.length, gw = w / n, bw = Math.max(2, gw * 0.8 / rows.length), every = Math.ceil(n / 12);
+    var s = '<svg viewBox="0 0 ' + W + ' ' + Hh + '">';
+    for (var v = 0; v <= max + 1e-9; v += step) { var y = T + h - v / max * h; s += '<line x1="' + L + '" x2="' + (W-R) + '" y1="' + y + '" y2="' + y + '" stroke="#1a3866"/><text x="' + (L-6) + '" y="' + (y+4) + '" text-anchor="end">' + fx(v, step < 1 ? 1 : 0) + '</text>'; }
+    labels.forEach(function(lab, i){
+      rows.forEach(function(r, j){
+        var v = r.vals[i] || 0, bh = v / max * h, x = L + i*gw + gw*0.1 + j*bw;
+        s += '<rect x="' + x.toFixed(1) + '" y="' + (T+h-bh).toFixed(1) + '" width="' + Math.max(1, bw-1).toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="2" fill="' + r.color + '"><title>' + lab + ' · ' + r.name + ': ' + fx(v, 1) + ' ' + unit + '</title></rect>';
+        if (n <= 10 && v > 0) s += '<text x="' + (x + bw/2).toFixed(1) + '" y="' + (T+h-bh-4).toFixed(1) + '" text-anchor="middle">' + fx(v, 0) + '</text>';
+      });
+      if (i % every === 0) s += '<text x="' + (L + i*gw + gw/2).toFixed(1) + '" y="' + (Hh-8) + '" text-anchor="middle">' + lab + '</text>';
+    });
+    el.innerHTML = s + legend(rows, L) + '<text x="' + (W-R) + '" y="14" text-anchor="end">' + unit + '</text></svg>';
+  }
+
+  function note(t){ $("stNote").textContent = t; }
+  var TZ_NOTE = "Время — по Бишкеку (часы шлюза). История до 30.11.2026 записана по времени UTC+8. Энергия посчитана по мощности с шагом записи шлюза, значения примерные.";
+
+  function showDay(day){
+    var my = ++busy;
+    note("Загрузка…");
+    var codes = [H.pv, H.load, H.bat, H.grid, H.soc, H.obc1, H.obc2];
+    fetchDay(day, codes).then(function(d){
+      if (my !== busy) return;
+      var pv = d[H.pv], load = d[H.load], bat = d[H.bat], grid = d[H.grid], soc = d[H.soc], obc = sumSeries(d[H.obc1], d[H.obc2]);
+      var ePv = energy(pv, pos), eLoad = energy(load, pos), eChg = energy(bat, neg), eDis = energy(bat, pos), eGrid = energy(grid, pos), eObc = energy(obc, pos);
+      var pk = null; pv.forEach(function(p){ if (!pk || p[1] > pk[1]) pk = p; });
+      var sv = soc.map(function(p){ return p[1]; });
+      var k = kpi("Солнце выработало", fx(ePv, 1), "кВт·ч", C.pv, pk && pk[1] > 0.05 ? "пик " + fx(pk[1], 1) + " кВт в " + hhmm(pk[0]) : "")
+            + kpi("Школа потребила", fx(eLoad, 1), "кВт·ч", C.load)
+            + kpi("Батарея зарядилась", fx(eChg, 1), "кВт·ч", C.bat, "отдала " + fx(eDis, 1) + " кВт·ч")
+            + kpi("От сети (OBC)", fx(eObc, 1), "кВт·ч", C.obc)
+            + (eGrid > 0.05 ? kpi("Из сети", fx(eGrid, 1), "кВт·ч", C.grid) : "")
+            + kpi("SOC за день", sv.length ? fx(Math.min.apply(null, sv), 0) + "–" + fx(Math.max.apply(null, sv), 0) : "—", "%", "#9fc3ff");
+      $("kpis").innerHTML = k;
+      var series = [
+        { name: "Солнце", color: C.pv, pts: pv },
+        { name: "Школа", color: C.load, pts: load },
+        { name: "Батарея", color: C.bat, pts: bat }
+      ];
+      if (eObc > 0.05) series.push({ name: "OBC", color: C.obc, pts: obc });
+      if (eGrid > 0.05) series.push({ name: "Сеть", color: C.grid, pts: grid });
+      lineChart($("chartMain"), series, { unit: "кВт · батарея: + разряд, − заряд", tipUnit: "кВт" });
+      $("chartSoc").hidden = false;
+      lineChart($("chartSoc"), [{ name: "SOC", color: C.bat, pts: soc }], { unit: "%", ymin: 0, ymax: 100, h: 110 });
+      note((pv.length ? "" : "За этот день шлюз ничего не записал. ") + TZ_NOTE);
+    }).catch(function(){ if (my === busy) note("Шлюз не отдал историю. Попробуйте ещё раз."); });
+  }
+
+  function showRange(from, to){
+    var my = ++busy;
+    if (!from || !to) return;
+    if (from > to) { var t = from; from = to; to = t; }
+    var days = [], d = from;
+    while (d <= to && days.length < 31) { days.push(d); d = addDays(d, 1); }
+    var codes = [H.pv, H.load, H.obc1, H.obc2], res = [], i = 0;
+    $("chartSoc").hidden = true;
+    (function next(){
+      if (my !== busy) return;
+      if (i >= days.length) return draw();
+      note("Загрузка " + (i+1) + " из " + days.length + "…");
+      fetchDay(days[i], codes).then(function(x){ res[i] = x; i++; next(); }, function(){ res[i] = null; i++; next(); });
+    })();
+    function draw(){
+      var pvE = [], ldE = [], obE = [];
+      res.forEach(function(x){
+        pvE.push(x ? energy(x[H.pv], pos) : 0);
+        ldE.push(x ? energy(x[H.load], pos) : 0);
+        obE.push(x ? energy(sumSeries(x[H.obc1], x[H.obc2]), pos) : 0);
+      });
+      var sum = function(a){ return a.reduce(function(s, v){ return s + v; }, 0); };
+      var best = 0; pvE.forEach(function(v, j){ if (v > pvE[best]) best = j; });
+      var withData = res.filter(function(x){ return x && x[H.pv].length; }).length;
+      $("kpis").innerHTML = kpi("Солнце за период", fx(sum(pvE), 1), "кВт·ч", C.pv, "в среднем " + fx(withData ? sum(pvE) / withData : 0, 1) + " кВт·ч в день")
+        + kpi("Школа потребила", fx(sum(ldE), 1), "кВт·ч", C.load)
+        + kpi("От сети (OBC)", fx(sum(obE), 1), "кВт·ч", C.obc)
+        + kpi("Лучший день", fx(pvE[best] || 0, 1), "кВт·ч", C.pv, pvE[best] > 0 ? ddmm(days[best]) : "");
+      barChart($("chartMain"), days.map(ddmm), [
+        { name: "Солнце", color: C.pv, vals: pvE },
+        { name: "Школа", color: C.load, vals: ldE },
+        { name: "OBC", color: C.obc, vals: obE }
+      ], "кВт·ч");
+      note("Дней с данными: " + withData + " из " + days.length + (d <= to ? " (показаны первые 31 день)" : "") + ". " + TZ_NOTE);
+    }
+  }
+
+  function refresh(){ if (mode === "day") showDay($("dDay").value); else showRange($("rFrom").value, $("rTo").value); }
+  function setShown(v){
+    shown = v;
+    $("stats").hidden = !v;
+    document.querySelector(".flow").hidden = v;
+    $("centerTitle").textContent = v ? "Статистика" : "Поток энергии";
+    $("btnStatTxt").textContent = v ? "Схема" : "Статистика";
+    $("btnStat").classList.toggle("current", v);
+    clearInterval(timer);
+    if (v) { refresh(); timer = setInterval(function(){ if (mode === "day" && $("dDay").value === gwToday()) refresh(); }, 60000); }
+  }
+  function setMode(m){
+    mode = m;
+    Array.prototype.forEach.call(document.querySelectorAll(".seg button"), function(b){ b.classList.toggle("on", b.getAttribute("data-mode") === m); });
+    $("dayTools").hidden = m !== "day"; $("rangeTools").hidden = m !== "range";
+    refresh();
+  }
+
+  var today = gwToday();
+  $("dDay").value = today; $("dDay").max = today;
+  $("rTo").value = today; $("rTo").max = today; $("rFrom").value = addDays(today, -6); $("rFrom").max = today;
+  $("btnStat").onclick = function(){ setShown(!shown); };
+  Array.prototype.forEach.call(document.querySelectorAll(".seg button"), function(b){ b.onclick = function(){ setMode(b.getAttribute("data-mode")); }; });
+  $("dDay").onchange = function(){ if ($("dDay").value) showDay($("dDay").value); };
+  $("dPrev").onclick = function(){ $("dDay").value = addDays($("dDay").value, -1); showDay($("dDay").value); };
+  $("dNext").onclick = function(){ var nx = addDays($("dDay").value, 1); if (nx <= gwToday()) { $("dDay").value = nx; showDay(nx); } };
+  $("dToday").onclick = function(){ $("dDay").value = gwToday(); showDay($("dDay").value); };
+  $("r7").onclick = function(){ $("rTo").value = gwToday(); $("rFrom").value = addDays(gwToday(), -6); refresh(); };
+  $("r30").onclick = function(){ $("rTo").value = gwToday(); $("rFrom").value = addDays(gwToday(), -29); refresh(); };
+  $("rGo").onclick = refresh;
+})();
+</script>
+</body>
+</html>

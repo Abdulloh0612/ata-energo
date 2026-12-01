@@ -1,0 +1,188 @@
+.site-tiles {
+  margin-bottom: 1rem;
+}
+.tiles-count {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+.tiles-count select {
+  min-height: 34px;
+  padding: 0 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.tiles-grid {
+  --cols: 6;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.tile {
+  display: grid;
+  gap: 0.55rem;
+  min-width: 0;
+  padding: 0.85rem 0.95rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  transition: border-color 0.15s;
+}
+.tile:hover {
+  border-color: var(--ink-accent);
+}
+.tile.off {
+  opacity: 0.75;
+}
+.tile-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.tile-head strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.95rem;
+}
+.tile-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+.tile-dot.on {
+  background: var(--success);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 25%, transparent);
+}
+.tile-foot {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 1200px) {
+  .tiles-grid {
+    grid-template-columns: repeat(min(var(--cols), 4), minmax(0, 1fr));
+  }
+}
+@media (max-width: 850px) {
+  .tiles-grid {
+    grid-template-columns: repeat(min(var(--cols), 2), minmax(0, 1fr));
+  }
+}
+/* мини-схема потоков в плитке (как на странице объекта) */
+.mf {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 100 / 64;
+}
+.mf > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.mf-route {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 0.9;
+  stroke-dasharray: 2.4 2;
+  vector-effect: non-scaling-stroke;
+}
+.mf-route.active {
+  stroke-width: 1.6;
+  animation: mf-dash 1.2s linear infinite;
+}
+.mf-route.reverse {
+  animation-direction: reverse;
+}
+.mf-route.pv,
+.mf-dot.pv {
+  stroke: #f2b705;
+  fill: #f2b705;
+}
+.mf-route.grid,
+.mf-dot.grid {
+  stroke: #8fa3bf;
+  fill: #8fa3bf;
+}
+.mf-route.battery,
+.mf-dot.battery {
+  stroke: var(--accent);
+  fill: var(--accent);
+}
+.mf-route.load,
+.mf-dot.load {
+  stroke: var(--success);
+  fill: var(--success);
+}
+.mf-route.active {
+  fill: none;
+}
+@keyframes mf-dash {
+  to {
+    stroke-dashoffset: -8.8;
+  }
+}
+.mf-node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  pointer-events: none;
+}
+.mf-node i {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+}
+.mf-node b {
+  font: 600 0.7rem/1 var(--mono);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.mf-node.on b {
+  color: var(--text);
+}
+.mf-pv { left: 14%; top: 25%; }
+.mf-grid { left: 86%; top: 25%; }
+.mf-battery { left: 14%; top: 75%; }
+.mf-load { left: 86%; top: 75%; }
+.mf-center { left: 50%; top: 52%; }
+.mf-pv.on i { color: #f2b705; border-color: #f2b705; }
+.mf-grid.on i { color: #8fa3bf; border-color: #8fa3bf; }
+.mf-battery.on i { color: var(--accent); border-color: var(--accent); }
+.mf-load.on i { color: var(--success); border-color: var(--success); }
+.mf-center i {
+  width: 30px;
+  height: 30px;
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+.tile-soc {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  text-align: center;
+}
+/* выработка за всё время — справа в заголовке плитки */
+.tile-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-total { margin-left: auto; flex: none; color: var(--text-muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }

@@ -1,0 +1,30 @@
+.va-fab { position: fixed; right: 24px; bottom: 24px; z-index: 60; display: grid; place-items: center; width: 56px; height: 56px; border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent, #fff); box-shadow: 0 8px 24px rgb(0 0 0 / 30%); cursor: pointer; }
+.va-fab:hover { filter: brightness(1.08); }
+.va-panel { position: fixed; right: 24px; bottom: 24px; z-index: 60; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(420px, calc(100vw - 32px)); height: min(560px, calc(100vh - 48px)); border: 1px solid var(--border); border-radius: 16px; background: var(--surface); box-shadow: 0 16px 48px rgb(0 0 0 / 35%); overflow: hidden; }
+.va-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.va-head .muted { font-size: 12px; flex: 1; }
+.va-icon { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); color: var(--text); cursor: pointer; }
+.va-icon:disabled { opacity: .5; cursor: default; }
+.va-log { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; overflow-y: auto; }
+.va-hint { font-size: 13px; margin: 0; }
+.va-msg { max-width: 88%; padding: 8px 12px; border-radius: 12px; font-size: 14px; line-height: 1.4; white-space: pre-wrap; }
+.va-msg.user { align-self: flex-end; background: color-mix(in srgb, var(--accent) 22%, var(--surface-2)); }
+.va-msg.assistant { align-self: flex-start; background: var(--surface-2); display: flex; align-items: center; gap: 6px; }
+.va-spin { animation: va-rotate 1s linear infinite; }
+@keyframes va-rotate { to { transform: rotate(360deg); } }
+.va-cards { display: grid; gap: 6px; }
+.va-card { padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; font-size: 13px; display: grid; gap: 4px; }
+.va-card.done { border-color: var(--success); }
+.va-card.failed { border-color: var(--danger); }
+.va-card.skipped { opacity: .6; }
+.va-change { color: var(--text-muted); }
+.va-note { font-size: 12px; }
+.va-card.done .va-note { color: var(--success); }
+.va-card.failed .va-note { color: var(--danger); }
+.va-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.va-input { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); }
+.va-input input { flex: 1; min-width: 0; min-height: 38px; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; }
+.va-mic { display: inline-grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent, #fff); cursor: pointer; flex: none; }
+.va-mic.on { background: var(--danger); animation: va-pulse 1.2s ease-in-out infinite; }
+@keyframes va-pulse { 50% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--danger) 25%, transparent); } }
+@media (max-width: 600px) { .va-panel, .va-fab { right: 16px; bottom: 16px; } }
