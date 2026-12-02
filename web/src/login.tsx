@@ -1,7 +1,7 @@
 import { validateForm } from "./form";
 import { useState, type FormEvent } from "react";
 import { Eye, EyeOff, LockKeyhole, Sun, Activity } from "lucide-react";
-import { Brand } from "./ui";
+import { Brand } from "./ui-base";
 import { login } from "./core";
 export function Login() {
   const [show, setShow] = useState(false),
@@ -59,10 +59,11 @@ export function Login() {
                 autoCapitalize="none"
               />
             </label>
-            <label>
-              Пароль
+            <div className="entry-password">
+              <label htmlFor="login-password">Пароль</label>
               <span className="password">
                 <input
+                  id="login-password"
                   name="password"
                   type={show ? "text" : "password"}
                   autoComplete="current-password"
@@ -78,7 +79,7 @@ export function Login() {
                   {show ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </span>
-            </label>
+            </div>
             {error && (
               <p className="failure" role="alert">
                 {error}

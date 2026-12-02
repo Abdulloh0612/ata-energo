@@ -51,7 +51,6 @@ type workInput struct {
 
 func RegisterCRM(router fiber.Router, pool *pgxpool.Pool) {
 	registerDashboard(router, pool)
-	registerServiceRecords(router, pool)
 	registerStock(router, pool)
 	registerEMS(router, pool)
 	registerRoles(router, pool)
@@ -114,7 +113,8 @@ func registerWork(router fiber.Router, pool *pgxpool.Pool, kind string) {
 	// @Router /crm/requests/permissions [get]
 	router.Get("/permissions", func(c *fiber.Ctx) error {
 		p := c.Locals(workAccessKey).(workAccess)
-		return c.JSON(fiber.Map{"create": p.Create, "edit": p.Edit, "delete": p.Delete, "assign": p.Assign, "relations": middleware.GetUser(c).Role != types.RoleTechnician})
+		u := middleware.GetUser(c)
+		return c.JSON(fiber.Map{"create": p.Create, "edit": p.Edit, "delete": p.Delete, "assign": p.Assign, "relations": u.Role != types.RoleTechnician && u.CanViewData("clients") && u.CanViewData("devices")})
 	})
 	// @Summary Задачи
 	// @Tags CRM · Задачи
@@ -266,7 +266,7 @@ func writeWork(c *fiber.Ctx, pool *pgxpool.Pool, kind, method string) error {
 				in.AssigneeID = &u.ID
 			}
 		}
-		if u.Role == types.RoleTechnician {
+		if u.Role == types.RoleTechnician || !u.CanViewData("clients") || !u.CanViewData("devices") {
 			in.ClientID, in.DeviceID = old.ClientID, old.DeviceID
 		}
 		var valid bool

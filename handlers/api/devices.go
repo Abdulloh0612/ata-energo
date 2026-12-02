@@ -45,6 +45,9 @@ func (h *DeviceHandler) ListDevices(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	for i := range list {
+		filterDevice(middleware.GetUser(c), &list[i])
+	}
 	return c.JSON(list)
 }
 
@@ -90,6 +93,7 @@ func (h *DeviceHandler) GetDevice(c *fiber.Ctx) error {
 	if d == nil {
 		return notFound(c)
 	}
+	filterDevice(middleware.GetUser(c), d)
 	return c.JSON(d)
 }
 
@@ -105,10 +109,14 @@ func (h *DeviceHandler) CreateDevice(c *fiber.Ctx) error {
 	if err := parseBody(c, &w); err != nil {
 		return err
 	}
+	if u := middleware.GetUser(c); u.IsCustomCRMRole() && w.ModemID != nil {
+		return fiber.ErrForbidden
+	}
 	d, err := h.devices.Create(c.UserContext(), w)
 	if err != nil {
 		return fail(c, err)
 	}
+	filterDevice(middleware.GetUser(c), d)
 	return c.Status(fiber.StatusCreated).JSON(d)
 }
 
@@ -130,6 +138,9 @@ func (h *DeviceHandler) UpdateDevice(c *fiber.Ctx) error {
 	if err := parseBody(c, &w); err != nil {
 		return err
 	}
+	if u := middleware.GetUser(c); u.IsCustomCRMRole() && (w.ModemID != nil || w.ClientID != nil && !u.CanViewData("clients")) {
+		return fiber.ErrForbidden
+	}
 	d, err := h.devices.Update(c.UserContext(), id, w)
 	if err != nil {
 		return fail(c, err)
@@ -137,6 +148,7 @@ func (h *DeviceHandler) UpdateDevice(c *fiber.Ctx) error {
 	if d == nil {
 		return notFound(c)
 	}
+	filterDevice(middleware.GetUser(c), d)
 	return c.JSON(d)
 }
 
@@ -340,4 +352,16 @@ func (h *DeviceHandler) DeleteModem(c *fiber.Ctx) error {
 		return err
 	}
 	return c.SendStatus(fiber.StatusNoContent)
+}
+
+func filterDevice(u *types.User, d *types.DeviceView) {
+	if !u.IsCustomCRMRole() {
+		return
+	}
+	if !u.CanViewData("telemetry") {
+		d.LastData = map[string]any{}
+	}
+	if !u.CanViewData("clients") {
+		d.ClientName = ""
+	}
 }

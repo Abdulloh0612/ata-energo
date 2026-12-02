@@ -47,6 +47,9 @@ type User struct {
 	Phone        string     `json:"phone"`
 	Position     string     `json:"position"`
 	Role         string     `json:"role"`
+	CRMRoleName  string     `json:"-"`
+	DataGrants   DataGrants `json:"-"`
+	Monitoring   bool       `json:"-"`
 	IsActive     bool       `json:"is_active"`
 	IsSuperuser  bool       `json:"-"`
 	DateJoined   time.Time  `json:"date_joined"`
@@ -61,9 +64,21 @@ func (u *User) IsManager() bool {
 	return u != nil && (u.Role == RoleAdmin || u.Role == RoleITHead)
 }
 
-// IsStaffViewer — видит ВСЕХ клиентов (admin, it_head, dispatcher).
+func (u *User) IsCustomCRMRole() bool {
+	return u != nil && strings.HasPrefix(u.Role, "crm_")
+}
+
+// IsStaffViewer — видит общие данные мониторинга и клиентов.
 func (u *User) IsStaffViewer() bool {
-	return u != nil && (ValidRole(u.Role) || strings.HasPrefix(u.Role, "crm_")) && u.Role != RoleUser
+	if u.IsCustomCRMRole() && u.DataGrants != nil {
+		for _, grant := range u.DataGrants {
+			if grant.View {
+				return true
+			}
+		}
+		return false
+	}
+	return u != nil && ((ValidRole(u.Role) && u.Role != RoleUser) || (u.IsCustomCRMRole() && u.Monitoring))
 }
 
 // UserView — пользователь для CRUD /api/users/.
@@ -72,12 +87,19 @@ type UserView struct {
 	RoleDisplay string `json:"role_display"`
 }
 
-func NewUserView(u User) UserView {
+func (u User) RoleLabel() string {
 	label := RoleDisplay[u.Role]
+	if label == "" {
+		label = u.CRMRoleName
+	}
 	if label == "" {
 		label = u.Role
 	}
-	return UserView{User: u, RoleDisplay: label}
+	return label
+}
+
+func NewUserView(u User) UserView {
+	return UserView{User: u, RoleDisplay: u.RoleLabel()}
 }
 
 // UserWrite — поля для создания/изменения пользователя (PATCH: только переданные).

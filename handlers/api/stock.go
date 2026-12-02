@@ -40,10 +40,23 @@ func registerStock(router fiber.Router, pool *pgxpool.Pool) {
 		c.Set("Cache-Control", "no-store")
 		return c.Next()
 	})
+	// @Summary Список складских позиций
+	// @Tags CRM · Склад
+	// @Security BearerAuth
+	// @Param q query string false "Поиск по названию или артикулу"
+	// @Param archived query boolean false "Включить архивные позиции"
+	// @Success 200 {array} map[string]interface{}
+	// @Router /crm/stock/items [get]
 	stock.Get("/items", func(c *fiber.Ctx) error {
 		q := "%" + strings.TrimSpace(c.Query("q")) + "%"
 		return crmJSON(c, pool, `SELECT coalesce(jsonb_agg(to_jsonb(i) ORDER BY i.name),'[]'::jsonb) FROM stock_items i WHERE (i.name ILIKE $1 OR i.sku ILIKE $1) AND ($2='true' OR NOT i.archived)`, q, c.Query("archived", "false"))
 	})
+	// @Summary Добавить складскую позицию
+	// @Tags CRM · Склад
+	// @Security BearerAuth
+	// @Param input body stockItemInput true "Складская позиция"
+	// @Success 201 {object} map[string]int64
+	// @Router /crm/stock/items [post]
 	stock.Post("/items", func(c *fiber.Ctx) error {
 		var in stockItemInput
 		if err := c.BodyParser(&in); err != nil || strings.TrimSpace(in.SKU) == "" || strings.TrimSpace(in.Name) == "" || in.MinQty < 0 || in.BuyPrice < 0 || in.SellPrice < 0 {
@@ -59,6 +72,13 @@ func registerStock(router fiber.Router, pool *pgxpool.Pool) {
 		}
 		return c.Status(fiber.StatusCreated).JSON(fiber.Map{"id": id})
 	})
+	// @Summary Изменить складскую позицию
+	// @Tags CRM · Склад
+	// @Security BearerAuth
+	// @Param id path int true "ID позиции"
+	// @Param input body stockItemInput true "Складская позиция"
+	// @Success 200
+	// @Router /crm/stock/items/{id} [patch]
 	stock.Patch("/items/:id", func(c *fiber.Ctx) error {
 		var in stockItemInput
 		if err := c.BodyParser(&in); err != nil {
@@ -67,9 +87,20 @@ func registerStock(router fiber.Router, pool *pgxpool.Pool) {
 		_, err := pool.Exec(c.UserContext(), `UPDATE stock_items SET sku=$2,name=$3,category=$4,unit=$5,min_qty=$6,buy_price=$7,sell_price=$8,location=$9,updated_at=now() WHERE id=$1`, c.Params("id"), in.SKU, in.Name, in.Category, in.Unit, in.MinQty, in.BuyPrice, in.SellPrice, in.Location)
 		return err
 	})
+	// @Summary Список складских движений
+	// @Tags CRM · Склад
+	// @Security BearerAuth
+	// @Success 200 {array} map[string]interface{}
+	// @Router /crm/stock/movements [get]
 	stock.Get("/movements", func(c *fiber.Ctx) error {
 		return crmJSON(c, pool, `SELECT coalesce(jsonb_agg(to_jsonb(m) ORDER BY m.created_at DESC),'[]'::jsonb) FROM (SELECT sm.*,si.name item_name,si.sku,trim(u.first_name || ' ' || u.last_name) user_name FROM stock_movements sm JOIN stock_items si ON si.id=sm.item_id JOIN users u ON u.id=sm.user_id ORDER BY sm.created_at DESC LIMIT 500) m`)
 	})
+	// @Summary Записать складское движение
+	// @Tags CRM · Склад
+	// @Security BearerAuth
+	// @Param input body stockMovementInput true "Складское движение"
+	// @Success 200
+	// @Router /crm/stock/movements [post]
 	stock.Post("/movements", func(c *fiber.Ctx) error {
 		var in stockMovementInput
 		if err := c.BodyParser(&in); err != nil || in.ItemID < 1 || in.Quantity <= 0 || strings.TrimSpace(in.Reason) == "" || (in.Kind != "in" && in.Kind != "out" && in.Kind != "adjust") {

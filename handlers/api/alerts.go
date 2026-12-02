@@ -36,6 +36,9 @@ func (h *AlertHandler) List(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	for i := range list {
+		filterAlert(middleware.GetUser(c), &list[i])
+	}
 	return c.JSON(list)
 }
 
@@ -58,6 +61,7 @@ func (h *AlertHandler) Get(c *fiber.Ctx) error {
 	if a == nil {
 		return notFound(c)
 	}
+	filterAlert(middleware.GetUser(c), a)
 	return c.JSON(a)
 }
 
@@ -69,7 +73,7 @@ func (h *AlertHandler) Get(c *fiber.Ctx) error {
 // @Success 200 {object} types.Alert
 // @Router /alerts/{id}/read/ [post]
 func (h *AlertHandler) Read(c *fiber.Ctx) error {
-	if u := middleware.GetUser(c); !u.IsManager() && u.Role != types.RoleDispatcher {
+	if u := middleware.GetUser(c); !u.EffectiveDataGrants()["alerts"].Edit {
 		return detail(c, fiber.StatusForbidden, "Только для сотрудников.")
 	}
 	id, ok := paramID(c, "id")
@@ -97,7 +101,7 @@ func (h *AlertHandler) Read(c *fiber.Ctx) error {
 // @Success 200 {object} map[string]int
 // @Router /alerts/read_all/ [post]
 func (h *AlertHandler) ReadAll(c *fiber.Ctx) error {
-	if u := middleware.GetUser(c); !u.IsManager() && u.Role != types.RoleDispatcher {
+	if u := middleware.GetUser(c); !u.EffectiveDataGrants()["alerts"].Edit {
 		return detail(c, fiber.StatusForbidden, "Только для сотрудников.")
 	}
 	n, err := h.alerts.MarkAllRead(c.UserContext())
@@ -105,4 +109,16 @@ func (h *AlertHandler) ReadAll(c *fiber.Ctx) error {
 		return err
 	}
 	return c.JSON(fiber.Map{"updated": n})
+}
+
+func filterAlert(u *types.User, alert *types.Alert) {
+	if !u.IsCustomCRMRole() {
+		return
+	}
+	if !u.CanViewData("clients") {
+		alert.ClientID, alert.ClientName = 0, ""
+	}
+	if !u.CanViewData("devices") {
+		alert.DeviceRef, alert.DeviceCode, alert.DeviceType = 0, "", ""
+	}
 }

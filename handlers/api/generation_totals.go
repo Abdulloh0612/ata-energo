@@ -23,6 +23,8 @@ import (
 // не чаще раза в 10 минут на весь сервер.
 
 type generationTotals struct {
+	DeyePower map[int64]float64  `json:"deye_power_w"`
+	Daily     map[string]float64 `json:"daily_kwh"`
 	Today     float64            `json:"today_kwh"`
 	Week      float64            `json:"week_kwh"`
 	Month     float64            `json:"month_kwh"`
@@ -32,13 +34,14 @@ type generationTotals struct {
 	PerSite   map[string]float64 `json:"per_site"` // выработка за всё время по объектам: s468, ems1 …
 	// по объектам и периодам — для личного кабинета клиента
 	PerSitePeriods map[string]sitePeriods `json:"per_site_periods"`
-	Failed    []string           `json:"failed"`   // объекты, по которым облако не ответило (в суммы не вошли)
-	FetchedAt string             `json:"fetched_at"`
+	Failed         []string               `json:"failed"` // объекты, по которым облако не ответило (в суммы не вошли)
+	FetchedAt      string                 `json:"fetched_at"`
 }
 
 // stationEnergy — выработка станции, кВт·ч: по дням (2006-01-02), месяцам (2006-01), годам (2006).
 type stationEnergy struct {
 	days, months, years map[string]float64
+	power               map[int64]float64
 }
 
 // sitePeriods — выработка одного объекта по периодам, кВт·ч.
@@ -64,7 +67,7 @@ func (out *generationTotals) add(id string, p sitePeriods) {
 }
 
 func newStationEnergy() stationEnergy {
-	return stationEnergy{days: map[string]float64{}, months: map[string]float64{}, years: map[string]float64{}}
+	return stationEnergy{power: map[int64]float64{}, days: map[string]float64{}, months: map[string]float64{}, years: map[string]float64{}}
 }
 
 // Кэш итогов общий на сервер (облака опрашиваются не чаще раза в 10 минут) — им пользуются и «Обзор», и кабинет клиента.
@@ -103,6 +106,11 @@ func registerGenerationTotals(router fiber.Router, pool *pgxpool.Pool, dy *servi
 			return err
 		}
 		c.Set("Cache-Control", "no-store")
+		if !middleware.GetUser(c).CanViewData("sites") {
+			summary := *t
+			summary.PerSite, summary.PerSitePeriods, summary.Failed = nil, nil, []string{}
+			return c.JSON(summary)
+		}
 		return c.JSON(t)
 	})
 }
@@ -160,7 +168,7 @@ func collectGenerationTotals(ctx context.Context, pool *pgxpool.Pool, dy *servic
 	}
 	wg.Wait()
 
-	out := &generationTotals{Failed: []string{}, PerSite: map[string]float64{}, PerSitePeriods: map[string]sitePeriods{}, FetchedAt: time.Now().UTC().Format(time.RFC3339)}
+	out := &generationTotals{DeyePower: map[int64]float64{}, Daily: map[string]float64{}, Failed: []string{}, PerSite: map[string]float64{}, PerSitePeriods: map[string]sitePeriods{}, FetchedAt: time.Now().UTC().Format(time.RFC3339)}
 	today := now.Format("2006-01-02")
 	weekStart := startOfWeek(now)
 	month, year := now.Format("2006-01"), now.Format("2006")
@@ -185,6 +193,9 @@ func collectGenerationTotals(ctx context.Context, pool *pgxpool.Pool, dy *servic
 				continue
 			}
 			out.add(t.id, sitePeriods{today, week, month, year, total})
+			if today > 0 {
+				out.Daily[now.Format("2006-01-02")] += today
+			}
 			continue
 		}
 		if errs[i] != nil {
@@ -216,6 +227,14 @@ func collectGenerationTotals(ctx context.Context, pool *pgxpool.Pool, dy *servic
 		var all float64
 		for _, v := range r.years {
 			all += v
+		}
+		for at, watts := range r.power {
+			out.DeyePower[at] += watts
+		}
+		for date, value := range r.days {
+			if date >= now.AddDate(0, 0, -29).Format("2006-01-02") && date <= today {
+				out.Daily[date] += value
+			}
 		}
 		out.add(targets[i].id, sitePeriods{r.days[today], wk, m, y, math.Max(all, y)})
 	}
@@ -269,7 +288,7 @@ func deyeEnergy(ctx context.Context, dy *services.DeyeService, account int64, ex
 	if ws := startOfWeek(now); ws.Before(from) {
 		from = ws
 	}
-	if err := deyeDaysFromFrames(ctx, client, stationID, from, now, e.days); err != nil {
+	if err := deyeDaysFromFrames(ctx, client, stationID, from, now, e); err != nil {
 		return e, err
 	}
 	firstYear := now.Year()
@@ -293,7 +312,7 @@ func deyeEnergy(ctx context.Context, dy *services.DeyeService, account int64, ex
 }
 
 // deyeDaysFromFrames — выработка по дням (кВт·ч) из кадров мощности станции, кусками по 7 дней.
-func deyeDaysFromFrames(ctx context.Context, client *deye.Client, stationID int64, from, to time.Time, into map[string]float64) error {
+func deyeDaysFromFrames(ctx context.Context, client *deye.Client, stationID int64, from, to time.Time, into stationEnergy) error {
 	zone := to.Location()
 	for chunk := from; chunk.Before(to); chunk = chunk.AddDate(0, 0, 7) {
 		end := chunk.AddDate(0, 0, 7).Add(-time.Second)
@@ -315,7 +334,10 @@ func deyeDaysFromFrames(ctx context.Context, client *deye.Client, stationID int6
 			// левые прямоугольники; разрыв больше 30 минут не заполняем (нет данных ≠ выработка)
 			if prevP != nil && ts > prevT && ts-prevT <= 1800 && *prevP > 0 {
 				day := time.Unix(int64(prevT), 0).In(zone).Format("2006-01-02")
-				into[day] += *prevP * (ts - prevT) / 3600 / 1000
+				into.days[day] += *prevP * (ts - prevT) / 3600 / 1000
+			}
+			if it.GenerationPower != nil && ts >= float64(to.Add(-24*time.Hour).Unix()) && ts <= float64(to.Unix()) {
+				into.power[int64(ts)/900*900] = *it.GenerationPower
 			}
 			prevT, prevP = ts, it.GenerationPower
 		}
@@ -436,6 +458,7 @@ func addEMSGeneration(ctx context.Context, pool *pgxpool.Pool, now time.Time, ou
 		failed := false
 		var all, year, month, week, day float64
 		byMonth := map[string]float64{}
+		daily := map[string]float64{}
 		for d := first; !d.After(today); d = d.AddDate(0, 0, 1) {
 			key := strconv.FormatInt(g.id, 10) + "|" + d.Format("2006-01-02")
 			var kwh float64
@@ -457,6 +480,9 @@ func addEMSGeneration(ctx context.Context, pool *pgxpool.Pool, now time.Time, ou
 				if d.Before(today) {
 					emsDayCache.Store(key, e)
 				}
+			}
+			if !d.Before(today.AddDate(0, 0, -29)) && !d.Before(installed) {
+				daily[d.Format("2006-01-02")] = kwh
 			}
 			all += kwh
 			byMonth[d.Format("2006-01")] += kwh
@@ -496,6 +522,9 @@ func addEMSGeneration(ctx context.Context, pool *pgxpool.Pool, now time.Time, ou
 			log.Printf("generation totals: EMS %s: шлюз не ответил", g.name)
 			out.Failed = append(out.Failed, g.name)
 			continue
+		}
+		for date, value := range daily {
+			out.Daily[date] += value
 		}
 		out.add("ems"+strconv.FormatInt(g.id, 10), sitePeriods{day, week, month, year, all})
 	}

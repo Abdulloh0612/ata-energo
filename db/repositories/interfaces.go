@@ -24,7 +24,7 @@ type ClientRepository interface {
 	ListViews(ctx context.Context, search string) ([]types.ClientView, error)
 	Create(ctx context.Context, c *types.Client) error
 	Update(ctx context.Context, c *types.Client) error
-	Delete(ctx context.Context, id int64) error
+	Delete(ctx context.Context, id int64, allowEquipment bool) error
 }
 
 type ModemRepository interface {

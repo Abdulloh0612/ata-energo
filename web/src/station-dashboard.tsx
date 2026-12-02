@@ -1,16 +1,21 @@
 import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { InverterDashboard } from "./inverter-dashboard";
 import { DeyeSettings } from "./deye-settings";
 import { Empty } from "./ui";
+import { useStationWeather, WeatherDialog, weatherSummary } from "./station-weather";
 import { api, useList, usePrefs, useLiveDevices, type Device } from "./core";
+
+import type { Live } from "./site-tiles";
 
 type Station = {
   id: string;
   name: string;
   status: string;
   timezone: string;
+  latitude?: number | null;
+  longitude?: number | null;
   address: string;
   provider_code: string;
   archived: boolean;
@@ -43,9 +48,7 @@ type CloudSnapshot = {
   }[];
   readings: Reading[];
   warnings: string[];
-  // WattSeek / i.Solar: только живые потоки и выработка, истории по дням у этих облаков нет
-  lite?: boolean;
-  summary?: { production: number | null; consumption: number | null; daily: number | null; weather: null } | null;
+  summary?: { production: number | null; consumption: number | null; daily: number | null } | null;
 };
 type EnergyPoint = {
   timeStamp: string;
@@ -100,7 +103,7 @@ function utcOffset(date: Date, timezone: string) {
 function cloudDate(value: string | null | undefined) {
   if (!value) return null;
   const numeric = Number(value);
-  const date = new Date(Number.isFinite(numeric) ? numeric * 1000 : value);
+  const date = new Date(Number.isFinite(numeric) ? (numeric > 1e12 ? numeric : numeric * 1000) : value);
   return Number.isFinite(date.getTime()) ? date : null;
 }
 function flowValues(
@@ -117,12 +120,9 @@ function flowValues(
       ? powers.reduce((total, p) => total! + p!, 0)
       : null;
   }
-  // Ни один объект не продаёт в сеть, а знак сети у облаков разный (Deye: покупка «−»). Берём модуль:
-  // поток всегда «Сеть → Инвертор», как в плитках «Обзора».
-  const grid = power("grid");
   return {
     pv: power("pv"),
-    grid: grid === null ? null : Math.abs(grid),
+    grid: power("grid"),
     battery: power("battery"),
     load: power("load"),
     soc: soc ?? (raw?.battery as { soc?: number } | undefined)?.soc ?? null,
@@ -355,10 +355,8 @@ async function localPowerProfile(
     };
   }).sort((a, b) => a.minute - b.minute);
 }
-// Версия страницы дашборда станции в адресе фрейма: меняется при правках public/station-dashboard.html,
-// чтобы браузер не показывал старую копию из кэша (Ctrl+F5 содержимое фрейма не обновляет).
-const STATION_PAGE_VERSION = "20261201-grid";
-export function StationDashboard({ site }: { site: Station }) {
+export function StationDashboard({ site, live }: { site: Station; live?: Live }) {
+  const { state } = useLocation();
   const [params, setParams] = useSearchParams();
   const inverter = params.get("inverter");
   if (inverter)
@@ -371,29 +369,35 @@ export function StationDashboard({ site }: { site: Station }) {
           const next = new URLSearchParams(params);
           next.delete("inverter");
           next.set("tab", "devices");
-          setParams(next);
+          setParams(next, { state });
         }}
       />
     );
-  return <StationOverview site={site} />;
+  return <StationOverview key={site.id} site={site} live={live} />;
 }
-function StationOverview({ site }: { site: Station }) {
+function StationOverview({ site, live }: { site: Station; live?: Live }) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const [height, setHeight] = useState(1100);
+  const [height, setHeight] = useState(520);
   const [ready, setReady] = useState(false);
+  const [summaryVersion, setSummaryVersion] = useState(0);
+  const [weatherOpen, setWeatherOpen] = useState(false);
+  const weather = useStationWeather(site);
+  const { temperature, label: weatherLabel, tone: weatherTone } = weatherSummary(weather);
   // Вкладка «Настройки» рисуется здесь (React), фрейм в это время показывает только шапку и вкладки
-  const [tab, setTab] = useState(() => new URLSearchParams(window.location.search).get("tab"));
-  const tabRef = useRef(tab);
-  tabRef.current = tab;
+  const { state, search } = useLocation();
+  const tab = new URLSearchParams(search).get("tab") || "overview";
+  const locationState = useRef(state);
+  locationState.current = state;
   const deyeSettings = site.provider_code === "deye" && site.id.startsWith("s");
   const navigate = useNavigate();
   const cache = useQueryClient();
   const theme = usePrefs((p) => p.theme);
-  const cloud =
-    (["deye", "valueclouds", "wattseek", "isolar"].includes(site.provider_code) &&
-      site.id.startsWith("s")) ||
-    (site.provider_code === "ems" && site.id.startsWith("ems"));
-  const localDevices = useLiveDevices();
+  const ems = site.provider_code === "ems" && site.id.startsWith("ems");
+  const lite = ems || ["wattseek", "isolar"].includes(site.provider_code);
+  const cloud = ems || (
+    (lite || ["deye", "valueclouds"].includes(site.provider_code)) && site.id.startsWith("s")
+  );
+  const localDevices = useLiveDevices(!cloud || site.modem_ids.length > 0);
   const attached = useMemo(
     () =>
       (localDevices.data || []).filter(
@@ -415,8 +419,7 @@ function StationOverview({ site }: { site: Station }) {
     (site.provider_code === "valueclouds"
       ? "/crm/valueclouds/sites/"
       : "/crm/sites/") + encodeURIComponent(site.id);
-  // школа (EMS) опрашивается сервером раз в минуту — обновляем чаще облаков
-  const snapshot = useList<CloudSnapshot>(path + "/telemetry", cloud, site.provider_code === "ems" ? 30000 : 180000);
+  const snapshot = useList<CloudSnapshot>(path + "/telemetry", cloud, ems ? 30000 : 180000);
   const snapshotRef = useRef(snapshot.data);
   snapshotRef.current = snapshot.data;
   const post = useCallback((data: Record<string, unknown>) => {
@@ -426,7 +429,10 @@ function StationOverview({ site }: { site: Station }) {
     );
   }, []);
   useEffect(() => {
-    if (!ready || cloud || !localDevices.data) return;
+    if (ready) post({ type: "weather", temperature, label: weatherLabel, tone: weatherTone });
+  }, [ready, post, temperature, weatherLabel, weatherTone]);
+  useEffect(() => {
+    if (!ready || cloud) return;
     const latest = attached
       .map((d) => d.last_seen)
       .filter((v): v is string => !!v)
@@ -434,9 +440,11 @@ function StationOverview({ site }: { site: Station }) {
       .at(-1);
     post({
       type: "init",
+      pending: localDevices.isPending,
+      warning: localDevices.error?.message,
       initialTab: new URLSearchParams(window.location.search).get("tab"),
       palette: dashboardPalette(),
-      theme: theme === "solar" ? "light" : "dark",
+      theme: theme === "night" || theme === "aurora" ? "dark" : "light",
       today: dateInZone(new Date(), site.timezone),
       station: {
         ...site,
@@ -480,21 +488,18 @@ function StationOverview({ site }: { site: Station }) {
         })),
       },
     });
-  }, [ready, cloud, localDevices.data, attached, site, theme, post]);
+  }, [ready, cloud, localDevices.isPending, localDevices.error, attached, site, theme, post]);
   useEffect(() => {
-    if (ready && !cloud && localDevices.error)
-      post({ type: "error", message: localDevices.error.message });
-  }, [ready, cloud, localDevices.error, post]);
-  useEffect(() => {
-    if (!ready || cloud) return;
-    const timer = window.setInterval(() => post({ type: "reload" }), 180000);
+    if (!ready) return;
+    const timer = window.setInterval(() => {
+      post({ type: "reload" });
+      if (cloud) setSummaryVersion((version) => version + 1);
+    }, 180000);
     return () => window.clearInterval(timer);
   }, [ready, cloud, post]);
-  const lite = ["wattseek", "isolar", "ems"].includes(site.provider_code);
   const getHistory = useCallback(
-    (period: Period) => {
-      // у WattSeek / i.Solar истории нет — пустые графики («Нет данных») вместо ошибки
-      if (lite) return Promise.resolve({ stationDataItems: [] } as unknown as History);
+    (period: Period): Promise<History> => {
+      if (lite) return Promise.resolve({ stationDataItems: [] });
       const query = new URLSearchParams({
         mode: period.mode,
         date: period.date,
@@ -509,16 +514,25 @@ function StationOverview({ site }: { site: Station }) {
     [cache, path, lite],
   );
   useEffect(() => {
-    if (!ready || !cloud || !snapshot.data) return;
+    if (!ready || !cloud) return;
     const data = snapshot.data;
     const linked: Pick<
       Device,
       "id" | "serial_number" | "modem_serial" | "device_type"
     >[] = JSON.parse(deviceLinks);
-    const date = cloudDate(data.latest?.lastUpdateTime);
+    const date = cloudDate(data?.latest?.lastUpdateTime || live?.updated_at);
     const palette = dashboardPalette();
-    const stationFlow = flowValues(data.flow, data.latest?.batterySOC);
-    const latest = data.latest;
+    const stationFlow = data
+      ? flowValues(data.flow, data.latest?.batterySOC)
+      : {
+          pv: live?.pv_w ?? null,
+          grid: live?.grid_w ?? null,
+          battery: live?.battery_w ?? null,
+          load: live?.load_w ?? null,
+          soc: live?.soc ?? null,
+          offGrid: null,
+        };
+    const latest = data?.latest;
     if (
       latest &&
       (typeof latest.chargePower === "number" ||
@@ -533,16 +547,17 @@ function StationOverview({ site }: { site: Station }) {
       type: "init",
       initialTab: new URLSearchParams(window.location.search).get("tab"),
       settings: deyeSettings,
-      refresh: true,
+      pending: !data && !snapshot.error,
+      warning: data?.warnings.join(". ") || snapshot.error?.message,
       palette,
-      theme: theme === "solar" ? "light" : "dark",
+      theme: theme === "night" || theme === "aurora" ? "dark" : "light",
       today: dateInZone(new Date(), site.timezone),
       station: {
         ...site,
         client: site.client_id ? { name: site.client_name || "Клиент" } : null,
-        capacity: data.station?.installedCapacity,
+        capacity: data?.station?.installedCapacity,
         online: site.status === "normal" || site.status === "warning",
-        onlineInverters: data.devices.filter(
+        onlineInverters: data?.devices.filter(
           (d) => d.deviceType === "INVERTER" && d.connectStatus !== 0,
         ).length,
         updated: date
@@ -552,12 +567,12 @@ function StationOverview({ site }: { site: Station }) {
             ")"
           : null,
         flow: stationFlow,
-        inverterFlow: data.inverter_flow
+        inverterFlow: data?.inverter_flow
           ? flowValues(data.inverter_flow, data.latest?.batterySOC)
           : null,
         summary: {},
         alerts: null,
-        devices: data.devices.map((d) => ({
+        devices: data?.devices.map((d) => ({
           id: d.deviceId,
           localId: linked.find(
             (device) =>
@@ -571,38 +586,32 @@ function StationOverview({ site }: { site: Station }) {
             data.readings.find(
               (r) => r.deviceSn === d.deviceSn && r.deviceType === d.deviceType,
             )?.dataList || [],
-        })),
+        })) ?? [],
       },
     });
-    if (data.warnings.length)
-      post({ type: "error", message: data.warnings.join(". ") });
-  }, [ready, snapshot.data, cloud, deviceLinks, site, theme, post]);
-  useEffect(() => {
-    if (ready && cloud && snapshot.error)
-      post({ type: "error", message: snapshot.error.message });
-  }, [ready, cloud, snapshot.error, post]);
+    if (data?.summary) post({ type: "summary", value: data.summary });
+  }, [ready, snapshot.data, snapshot.error, cloud, deyeSettings, deviceLinks, site, theme, post, live]);
   useEffect(() => {
     let active = true;
     async function summary() {
-      if (snapshotRef.current?.lite) {
-        if (snapshotRef.current.summary) post({ type: "summary", value: snapshotRef.current.summary });
-        return;
-      }
       try {
-        const total = await getHistory({ mode: "T", date: "" });
         const today = dateInZone(new Date(), site.timezone);
-        const month = await getHistory({ mode: "M", date: today.slice(0, 7) });
-        const daily = month.stationDataItems.find(
+        const [total, month] = await Promise.allSettled([
+          getHistory({ mode: "T", date: "" }),
+          getHistory({ mode: "M", date: today.slice(0, 7) }),
+        ]);
+        if (total.status === "rejected" && month.status === "rejected") throw total.reason;
+        const yearly = total.status === "fulfilled" ? total.value.stationDataItems : [];
+        const daily = month.status === "fulfilled" ? month.value.stationDataItems.find(
           (p) => p.day === Number(today.slice(-2)),
-        );
+        ) : undefined;
         if (active)
           post({
             type: "summary",
             value: {
-              production: sum(total.stationDataItems, "generationValue"),
-              consumption: sum(total.stationDataItems, "consumptionValue"),
+              production: sum(yearly, "generationValue"),
+              consumption: sum(yearly, "consumptionValue"),
               daily: daily?.generationValue ?? null,
-              weather: null,
             },
           });
       } catch (err) {
@@ -616,11 +625,11 @@ function StationOverview({ site }: { site: Station }) {
           });
       }
     }
-    if (ready && cloud && snapshot.data) void summary();
+    if (ready && cloud && !lite && tab === "overview") void summary();
     return () => {
       active = false;
     };
-  }, [ready, cloud, snapshot.data, site.timezone, getHistory, post]);
+  }, [ready, cloud, lite, tab, summaryVersion, site.timezone, getHistory, post]);
   useEffect(() => {
     let active = true;
     async function receive(event: MessageEvent<BridgeRequest>) {
@@ -632,12 +641,15 @@ function StationOverview({ site }: { site: Station }) {
         return;
       const message = event.data;
       switch (message.type) {
+        case "weather":
+          setWeatherOpen(true);
+          break;
         case "ready":
           setReady(true);
           break;
         case "height":
           if (typeof message.height === "number")
-            setHeight(Math.min(50000, Math.max(tabRef.current === "settings" ? 80 : 500, message.height)));
+            setHeight(Math.min(50000, Math.max(80, message.height)));
           break;
         case "client":
           if (site.client_id) navigate("/clients/" + site.client_id);
@@ -660,6 +672,7 @@ function StationOverview({ site }: { site: Station }) {
                 encodeURIComponent(site.id) +
                 "?inverter=" +
                 encodeURIComponent(message.id!),
+              { state: locationState.current },
             );
           break;
         }
@@ -684,7 +697,10 @@ function StationOverview({ site }: { site: Station }) {
               (q.queryKey[0].startsWith(path) ||
                 (!cloud && q.queryKey[0] === "/devices")),
           });
-          if (active && !cloud) post({ type: "reload" });
+          if (active) {
+            post({ type: "reload" });
+            if (cloud) setSummaryVersion((version) => version + 1);
+          }
           break;
         case "download":
           window.open("/station-dashboard.html", "_blank", "noopener");
@@ -694,19 +710,18 @@ function StationOverview({ site }: { site: Station }) {
             message.tab &&
             ["overview", "devices", "alerts", "info", "settings"].includes(message.tab)
           ) {
-            tabRef.current = message.tab; // до прихода новой высоты фрейма
-            setTab(message.tab);
             const query = new URLSearchParams(window.location.search);
-            query.set("tab", message.tab);
-            navigate(window.location.pathname + "?" + query, { replace: true });
+            if ((query.get("tab") || "overview") !== message.tab) {
+              query.set("tab", message.tab);
+              navigate(window.location.pathname + "?" + query, { replace: true, state: locationState.current });
+            }
           }
           if (message.tab === "alerts") {
+            if (lite) {
+              post({ type: "alerts", value: [] });
+              break;
+            }
             try {
-              if (lite) {
-                // у WattSeek / i.Solar / школы журнала оповещений через этот API нет (аварии школы — в «EMS-шлюзах»)
-                if (active) post({ type: "alerts", value: [] });
-                break;
-              }
               if (!cloud) {
                 const alerts =
                   await api<
@@ -832,13 +847,15 @@ function StationOverview({ site }: { site: Station }) {
     lite,
     site.client_id,
   ]);
+  useEffect(() => {
+    if (ready) post({ type: "selectTab", tab });
+  }, [ready, tab, post]);
   return (
     <>
     <iframe
       ref={frame}
-      src={"/station-dashboard.html?source=crm&v=" + STATION_PAGE_VERSION}
+      src="/station-dashboard.html?source=crm"
       title={"Мониторинг станции · " + site.name}
-      onLoad={() => setReady(true)}
       style={{
         width: "100%",
         height,
@@ -847,6 +864,10 @@ function StationOverview({ site }: { site: Station }) {
         display: "block",
       }}
     />
+    {weatherOpen && <WeatherDialog open={weatherOpen} close={() => {
+      setWeatherOpen(false);
+      frame.current?.contentDocument?.getElementById("weather-trigger")?.focus();
+    }} name={site.name} timezone={site.timezone} weather={weather} />}
     {tab === "settings" && deyeSettings && (
       <StationSettings site={site} devices={snapshot.data?.devices} loading={snapshot.isPending} />
     )}

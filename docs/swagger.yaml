@@ -19,10 +19,14 @@ definitions:
     properties:
       code:
         type: string
+      data_grants:
+        $ref: '#/definitions/types.DataGrants'
       grants:
         additionalProperties:
           $ref: '#/definitions/api.workAccess'
         type: object
+      monitoring:
+        type: boolean
       name:
         type: string
       system:
@@ -72,6 +76,13 @@ definitions:
         example: admin
         type: string
     type: object
+  api.manualSiteInput:
+    properties:
+      address:
+        type: string
+      name:
+        type: string
+    type: object
   api.powerThreshold:
     properties:
       low_power_percent:
@@ -116,6 +127,68 @@ definitions:
     properties:
       client_id:
         type: integer
+    type: object
+  api.stockItemInput:
+    properties:
+      buy_price:
+        type: number
+      category:
+        type: string
+      location:
+        type: string
+      min_qty:
+        type: number
+      name:
+        type: string
+      sell_price:
+        type: number
+      sku:
+        type: string
+      unit:
+        type: string
+    type: object
+  api.stockMovementInput:
+    properties:
+      item_id:
+        type: integer
+      kind:
+        type: string
+      note:
+        type: string
+      quantity:
+        type: number
+      reason:
+        type: string
+      unit_price:
+        type: number
+    type: object
+  api.weatherForecast:
+    properties:
+      steps:
+        items:
+          $ref: '#/definitions/api.weatherStep'
+        type: array
+      updated:
+        type: string
+    type: object
+  api.weatherStep:
+    properties:
+      cloud:
+        type: number
+      humidity:
+        type: number
+      period:
+        type: integer
+      rain:
+        type: number
+      symbol:
+        type: string
+      temperature:
+        type: number
+      time:
+        type: string
+      wind:
+        type: number
     type: object
   api.workAccess:
     properties:
@@ -963,6 +1036,10 @@ definitions:
         type: boolean
       kind:
         type: string
+      response_status:
+        type: string
+      response_user_id:
+        type: integer
       text:
         type: string
     type: object
@@ -1003,6 +1080,9 @@ definitions:
         type: integer
       phone:
         type: string
+      tariff:
+        description: residential | commercial
+        type: string
       user:
         type: integer
       username:
@@ -1026,6 +1106,23 @@ definitions:
         type: string
       phone:
         type: string
+      tariff:
+        type: string
+    type: object
+  types.DataGrant:
+    properties:
+      create:
+        type: boolean
+      delete:
+        type: boolean
+      edit:
+        type: boolean
+      view:
+        type: boolean
+    type: object
+  types.DataGrants:
+    additionalProperties:
+      $ref: '#/definitions/types.DataGrant'
     type: object
   types.DeviceView:
     properties:
@@ -1943,6 +2040,27 @@ paths:
       summary: Последние задачи локального агента
       tags:
       - CRM
+  /crm/agent/chat:
+    post:
+      parameters:
+      - description: '{history:[{role,text}]}'
+        in: body
+        name: body
+        required: true
+        schema:
+          additionalProperties: true
+          type: object
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: 'Ассистент диспетчерской: ответ и предложенные изменения настроек'
+      tags:
+      - CRM
   /crm/assignees:
     get:
       responses:
@@ -1958,6 +2076,169 @@ paths:
       summary: Список исполнителей
       tags:
       - CRM
+  /crm/ems/gateways:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              additionalProperties: true
+              type: object
+            type: array
+      security:
+      - BearerAuth: []
+      summary: 'EMS-шлюзы: список'
+      tags:
+      - EMS
+    post:
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: 'EMS-шлюзы: добавить'
+      tags:
+      - EMS
+  /crm/ems/gateways/{id}:
+    delete:
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: 'EMS-шлюз: удалить'
+      tags:
+      - EMS
+    get:
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: EMS-шлюз и журнал команд
+      tags:
+      - EMS
+    patch:
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: 'EMS-шлюз: изменить'
+      tags:
+      - EMS
+  /crm/ems/gateways/{id}/actions/{action}:
+    post:
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Команда
+        in: path
+        name: action
+        required: true
+        type: string
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: 'EMS-шлюз: команда (reboot | restart_fert | sync_time)'
+      tags:
+      - EMS
+  /crm/ems/gateways/{id}/alarms:
+    get:
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: 'EMS-шлюз: аварии (kind=active — текущие, log — журнал за сутки day=YYYY-MM-DD)'
+      tags:
+      - EMS
+  /crm/ems/gateways/{id}/audit:
+    get:
+      parameters:
+      - description: ID шлюза
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: YYYY-MM-DD (по умолчанию сегодня)
+        in: query
+        name: day
+        type: string
+      - description: показывать открытие страниц
+        in: query
+        name: views
+        type: boolean
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: 'EMS: журнал действий за сутки'
+      tags:
+      - EMS
+  /crm/ems/gateways/{id}/refresh:
+    post:
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: 'EMS-шлюз: опросить сейчас'
+      tags:
+      - EMS
+  /crm/ems/gateways/{id}/sessions:
+    get:
+      parameters:
+      - description: ID шлюза
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: YYYY-MM-DD
+        in: query
+        name: day
+        type: string
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: 'EMS: записи сессий за сутки'
+      tags:
+      - EMS
+  /crm/ems/sessions/{sid}/events:
+    get:
+      parameters:
+      - description: ID сессии
+        in: path
+        name: sid
+        required: true
+        type: string
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: 'EMS: события записи сессии (JSON-массив rrweb)'
+      tags:
+      - EMS
   /crm/equipment:
     get:
       responses:
@@ -2040,6 +2321,19 @@ paths:
       security:
       - BearerAuth: []
       summary: Выработка за период
+      tags:
+      - CRM
+  /crm/generation/totals:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: 'Выработка всех объектов: сегодня, неделя, месяц, год, всё время (кВт·ч)'
       tags:
       - CRM
   /crm/integrations/accounts:
@@ -2383,7 +2677,42 @@ paths:
       summary: Объекты станций
       tags:
       - CRM · Объекты
+    post:
+      parameters:
+      - description: Название и адрес объекта
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/api.manualSiteInput'
+      responses:
+        "201":
+          description: Created
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Создать объект вручную
+      tags:
+      - CRM · Объекты
   /crm/sites/{id}:
+    delete:
+      parameters:
+      - description: ID объекта
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+      security:
+      - BearerAuth: []
+      summary: Удалить добавленный вручную объект
+      tags:
+      - CRM · Объекты
     get:
       parameters:
       - description: ID из списка объектов
@@ -2400,6 +2729,31 @@ paths:
       security:
       - BearerAuth: []
       summary: Карточка объекта и его устройства
+      tags:
+      - CRM · Объекты
+    patch:
+      parameters:
+      - description: ID объекта
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Название и адрес объекта
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/api.manualSiteInput'
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Изменить добавленный вручную объект
       tags:
       - CRM · Объекты
   /crm/sites/{id}/alerts:
@@ -2492,6 +2846,136 @@ paths:
       summary: Аварии инвертора за последние 30 дней
       tags:
       - CRM · Объекты
+  /crm/sites/{id}/devices/{device}/control-log:
+    get:
+      parameters:
+      - description: ID объекта
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: ID устройства Deye
+        in: path
+        name: device
+        required: true
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              additionalProperties: true
+              type: object
+            type: array
+      security:
+      - BearerAuth: []
+      summary: Журнал изменений настроек инвертора
+      tags:
+      - CRM · Объекты
+  /crm/sites/{id}/devices/{device}/control/{command}:
+    post:
+      parameters:
+      - description: ID объекта
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: ID устройства Deye
+        in: path
+        name: device
+        required: true
+        type: integer
+      - description: Команда
+        enum:
+        - battery-mode
+        - battery-parameter
+        - battery-type
+        - peak-shaving
+        - smartload
+        - energy-pattern
+        - limit-control
+        - power
+        - solar-sell
+        - tou-switch
+        - tou
+        - work-mode
+        - dynamic
+        in: path
+        name: command
+        required: true
+        type: string
+      - description: '{params: JSON команды, before: значения до изменения}'
+        in: body
+        name: body
+        required: true
+        schema:
+          additionalProperties: true
+          type: object
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Изменить настройку инвертора Deye (только администратор)
+      tags:
+      - CRM · Объекты
+  /crm/sites/{id}/devices/{device}/dynamic-read:
+    post:
+      parameters:
+      - description: ID объекта
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: ID устройства Deye
+        in: path
+        name: device
+        required: true
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Запросить с инвертора текущие настройки (dynamicControl/read), результат
+        — GET .../dynamic/{orderId}
+      tags:
+      - CRM · Объекты
+  /crm/sites/{id}/devices/{device}/dynamic/{orderId}:
+    get:
+      parameters:
+      - description: ID объекта
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: ID устройства Deye
+        in: path
+        name: device
+        required: true
+        type: integer
+      - description: orderId из dynamic-read
+        in: path
+        name: orderId
+        required: true
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Результат чтения настроек с инвертора (gridChargeAction, TOU и т. д.)
+      tags:
+      - CRM · Объекты
   /crm/sites/{id}/devices/{device}/history:
     post:
       parameters:
@@ -2519,6 +3003,59 @@ paths:
       security:
       - BearerAuth: []
       summary: История выбранных параметров инвертора
+      tags:
+      - CRM · Объекты
+  /crm/sites/{id}/devices/{device}/orders/{orderId}:
+    get:
+      parameters:
+      - description: ID объекта
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: ID устройства Deye
+        in: path
+        name: device
+        required: true
+        type: integer
+      - description: orderId из ответа команды
+        in: path
+        name: orderId
+        required: true
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Статус выполнения команды Deye
+      tags:
+      - CRM · Объекты
+  /crm/sites/{id}/devices/{device}/settings:
+    get:
+      parameters:
+      - description: ID объекта
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: ID устройства Deye
+        in: path
+        name: device
+        required: true
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: 'Настройки инвертора Deye: система, батарея, расписание TOU'
       tags:
       - CRM · Объекты
   /crm/sites/{id}/history:
@@ -2572,6 +3109,137 @@ paths:
       summary: Текущие данные и оборудование станции Deye
       tags:
       - CRM · Объекты
+  /crm/sites/{id}/weather:
+    get:
+      parameters:
+      - description: ID объекта
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.weatherForecast'
+      security:
+      - BearerAuth: []
+      summary: Прогноз погоды по координатам объекта
+      tags:
+      - CRM · Объекты
+  /crm/sites/live:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              additionalProperties: true
+              type: object
+            type: array
+      security:
+      - BearerAuth: []
+      summary: Текущие мощности всех объектов (для плиток «Обзора»)
+      tags:
+      - CRM · Объекты
+  /crm/stock/items:
+    get:
+      parameters:
+      - description: Поиск по названию или артикулу
+        in: query
+        name: q
+        type: string
+      - description: Включить архивные позиции
+        in: query
+        name: archived
+        type: boolean
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              additionalProperties: true
+              type: object
+            type: array
+      security:
+      - BearerAuth: []
+      summary: Список складских позиций
+      tags:
+      - CRM · Склад
+    post:
+      parameters:
+      - description: Складская позиция
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/api.stockItemInput'
+      responses:
+        "201":
+          description: Created
+          schema:
+            additionalProperties:
+              format: int64
+              type: integer
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Добавить складскую позицию
+      tags:
+      - CRM · Склад
+  /crm/stock/items/{id}:
+    patch:
+      parameters:
+      - description: ID позиции
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Складская позиция
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/api.stockItemInput'
+      responses:
+        "200":
+          description: OK
+      security:
+      - BearerAuth: []
+      summary: Изменить складскую позицию
+      tags:
+      - CRM · Склад
+  /crm/stock/movements:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              additionalProperties: true
+              type: object
+            type: array
+      security:
+      - BearerAuth: []
+      summary: Список складских движений
+      tags:
+      - CRM · Склад
+    post:
+      parameters:
+      - description: Складское движение
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/api.stockMovementInput'
+      responses:
+        "200":
+          description: OK
+      security:
+      - BearerAuth: []
+      summary: Записать складское движение
+      tags:
+      - CRM · Склад
   /crm/tasks:
     get:
       responses:
@@ -3548,6 +4216,30 @@ paths:
       summary: Проверить доступность API
       tags:
       - Health
+  /isolar/accounts:
+    post:
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: Подключить аккаунт i.Solar
+      tags:
+      - i.Solar
+  /isolar/accounts/{id}:
+    patch:
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: Изменить аккаунт i.Solar
+      tags:
+      - i.Solar
+  /isolar/accounts/{id}/test:
+    post:
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: Проверить вход в i.Solar
+      tags:
+      - i.Solar
   /me/:
     get:
       produces:
@@ -4071,6 +4763,14 @@ paths:
       summary: Устройства текущего клиента (роль user)
       tags:
       - Devices
+  /my/overview:
+    get:
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: 'Мои станции: потоки, выработка, экономия'
+      tags:
+      - Личный кабинет
   /my/requests:
     get:
       responses:
@@ -4433,6 +5133,30 @@ paths:
       summary: Проверить подключение ValueClouds
       tags:
       - ValueClouds
+  /wattseek/accounts:
+    post:
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: Подключить аккаунт WattSeek
+      tags:
+      - WattSeek
+  /wattseek/accounts/{id}:
+    patch:
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: Изменить аккаунт WattSeek
+      tags:
+      - WattSeek
+  /wattseek/accounts/{id}/test:
+    post:
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: Проверить вход в WattSeek
+      tags:
+      - WattSeek
 produces:
 - application/json
 securityDefinitions:

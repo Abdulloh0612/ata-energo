@@ -31,20 +31,10 @@ export const cache = new QueryClient({
     mutations: { retry: false },
   },
 });
-// разовый перенос входа из старого ключа вкладки, чтобы после обновления не просить пароль ещё раз
-try {
-  const old = sessionStorage.getItem("ata-tab-session");
-  if (old && !localStorage.getItem("ata-session")) localStorage.setItem("ata-session", old);
-  sessionStorage.removeItem("ata-tab-session");
-} catch {
-  /* хранилище недоступно (приватный режим) — просто войдём заново */
-}
 export const useAuth = create(
   persist(() => ({ access: "", refresh: "" }), {
-    // localStorage, а не sessionStorage: на телефоне (Safari, ярлык на экране) sessionStorage стирается,
-    // когда браузер выгружает вкладку в фоне, — и каждый раз просил войти заново
-    name: "ata-session",
-    storage: createJSONStorage(() => localStorage),
+    name: "ata-tab-session",
+    storage: createJSONStorage(() => sessionStorage),
   }),
 );
 export function logout() {
@@ -171,9 +161,10 @@ export function useSession() {
   if (!value) throw new Error("Требуется вход");
   return value;
 }
-export function useLiveDevices() {
+export function useLiveDevices(enabled = true) {
   return useList<Device[]>(
     useSession().me.role === "user" ? "/my/devices" : "/devices",
+    enabled,
   );
 }
 export function fmtNumber(value: number, digits = 1) {
@@ -195,12 +186,13 @@ export function relative(value: string | null) {
 export function toast(message: string) {
   window.dispatchEvent(new CustomEvent("ata:toast", { detail: message }));
 }
-export function useStream(role: string) {
+export function useStream(role: string, enabled = true) {
   const token = useAuth((s) => s.access);
   const [state, setState] = useState<"connecting" | "online" | "offline">(
     "connecting",
   );
   useEffect(() => {
+    if (!enabled) return;
     let stop = false,
       retries = 0,
       retry = 0,
@@ -346,7 +338,7 @@ export function useStream(role: string) {
       ws?.close();
       pending.clear();
     };
-  }, [token, role]);
+  }, [token, role, enabled]);
   return state;
 }
 let audio: AudioContext | undefined;

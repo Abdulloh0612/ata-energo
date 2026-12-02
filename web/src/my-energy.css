@@ -1,11 +1,11 @@
 .my-now .my-saved-line { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; }
 .my-site .my-flow { display: grid; gap: 6px; justify-items: center; max-width: 420px; margin: 0 auto; }
 .my-site .my-flow > :first-child { width: 100%; }
-.my-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.my-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); gap: 8px; }
 .my-cell { display: grid; gap: 4px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); min-width: 0; }
 .my-cell span { color: var(--text-muted); font-size: 12px; }
-.my-cell strong { font-size: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.my-cell strong small { font-size: 12px; font-weight: 500; color: var(--text-muted); }
+.my-cell strong { font-size: 20px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.my-cell strong small { display: block; font-size: 12px; font-weight: 500; color: var(--text-muted); }
 .my-cell.all { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
 .my-cell.money strong { color: var(--success); }
 .my-note { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; font-size: 12px; }

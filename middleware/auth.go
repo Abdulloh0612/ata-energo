@@ -34,9 +34,22 @@ func JWTAuth(auth *services.AuthService) fiber.Handler {
 		if u == nil {
 			return detail(c, fiber.StatusUnauthorized, "Токен недействителен или просрочен")
 		}
+		if u.IsCustomCRMRole() && !customCRMAccess(c, u) {
+			return detail(c, fiber.StatusForbidden, "Для этой роли действие недоступно.")
+		}
 		c.Locals(userKey, u)
 		return c.Next()
 	}
+}
+
+// Work routes enforce their individual grants in the CRM handler.
+func workOnlyRoute(path string) bool {
+	switch path {
+	case "/api/me", "/api/me/telegram", "/api/me/telegram/link",
+		"/api/crm/access", "/api/crm/assignees", "/api/crm/requests", "/api/crm/tasks":
+		return true
+	}
+	return strings.HasPrefix(path, "/api/crm/requests/") || strings.HasPrefix(path, "/api/crm/tasks/")
 }
 
 // GetUser — текущий пользователь (после JWTAuth).
@@ -83,6 +96,16 @@ func ClientOnly() fiber.Handler {
 func CRMInventoryAccess(clients bool) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		u := GetUser(c)
+		if u.IsCustomCRMRole() {
+			section := "devices"
+			if clients {
+				section = "clients"
+			}
+			if allowsDataAction(u.EffectiveDataGrants()[section], c.Method()) {
+				return c.Next()
+			}
+			return detail(c, fiber.StatusForbidden, "Недостаточно прав.")
+		}
 		if isSafe(c.Method()) {
 			if !clients || u.IsStaffViewer() {
 				return c.Next()

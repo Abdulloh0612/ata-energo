@@ -7,7 +7,6 @@
 .inv-title-action,
 .inv-section-title,
 .inv-sheet-title,
-.inv-tile-top,
 .inv-actions {
   display: flex;
   align-items: center;
@@ -192,8 +191,7 @@
   gap: 0.7rem;
 }
 .inv-cell small,
-.inv-modem small,
-.inv-tile small {
+.inv-modem small {
   display: block;
   color: var(--text-muted);
   font-size: 0.76rem;
@@ -475,34 +473,10 @@
   color: var(--text-muted);
   font-size: 0.8rem;
 }
-.inv-tile-grid,
 .inv-readings {
   display: grid;
   gap: 1rem;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-}
-.inv-tile-grid {
-  padding: 1rem;
-}
-.inv-tile {
-  border: 1px solid var(--border);
-  border-radius: 0.85rem;
-  padding: 1rem;
-}
-.inv-tile-top {
-  margin-bottom: 1rem;
-  color: var(--text-muted);
-}
-.inv-tile p {
-  font-size: 0.85rem;
-  color: var(--text-muted);
-  margin: 0.35rem 0 0.85rem;
-}
-.inv-tile .inv-tag {
-  margin-bottom: 0.5rem;
-}
-.inv-tile .inv-entity {
-  font-size: 1.05rem;
 }
 .inv-tabs {
   display: flex;
@@ -727,3 +701,37 @@
     animation: none;
   }
 }
+
+.inv-linked-row {
+  position: relative;
+}
+.inv-linked-row .inv-row-link::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+.inv-linked-row .inv-row-link:focus-visible::after {
+  outline: 2px solid var(--ink-accent);
+  outline-offset: -2px;
+}
+.inv-linked-row a:not(.inv-row-link) {
+  position: relative;
+  z-index: 1;
+}
+.inv-site-grid {
+  padding: 0.75rem 1rem 1rem;
+}
+.inv-site-live-status {
+  padding-inline: 1rem;
+  font-size: 0.85rem;
+}
+
+.site-list-text { max-width: clamp(7rem, 16vw, 14rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inv-power { display: grid; gap: 0.15rem; font-variant-numeric: tabular-nums; }
+.inv-power span, .inv-charge { display: inline-flex; align-items: center; gap: 0.4rem; }
+.inv-power svg { color: var(--ink-accent); }
+.inv-charge meter { width: 3rem; height: 0.68rem; }
+.inv-charge meter::-webkit-meter-bar { border-color: var(--border); background: var(--surface-2); }
+.inv-charge meter::-webkit-meter-optimum-value { background: var(--success); }
+.inv-charge meter::-webkit-meter-suboptimum-value { background: var(--warning); }
+.inv-sites-card .inv-table :is(td, th) { padding-inline: clamp(0.4rem, 0.8vw, 0.9rem); }

@@ -2,6 +2,8 @@ package services
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"strings"
 
 	"ata-energo/db/repositories"
@@ -68,12 +70,12 @@ func (s *ClientService) validate(ctx context.Context, current *types.Client, w *
 		if taken {
 			return Field("login_username", "Такой логин уже занят.")
 		}
-		if currentUserID == 0 && len([]rune(password)) < 6 {
-			return Field("login_password", "Пароль минимум 6 символов.")
+		if currentUserID == 0 && password == "" {
+			return Field("login_password", "Укажите пароль.")
 		}
 	}
-	if password != "" && len([]rune(password)) < 6 {
-		return Field("login_password", "Пароль минимум 6 символов.")
+	if len(password) > bcryptPasswordMaxBytes {
+		return Field("login_password", "Пароль должен занимать не более 72 байт.")
 	}
 
 	serial := strings.TrimSpace(str(w.ModemSerial))
@@ -233,24 +235,12 @@ func (s *ClientService) Update(ctx context.Context, id int64, w types.ClientWrit
 }
 
 // Delete удаляет клиента вместе с его аккаунтом для входа.
-func (s *ClientService) Delete(ctx context.Context, id int64) error {
-	c, err := s.clients.GetByID(ctx, id)
-	if err != nil || c == nil {
-		return err
+func (s *ClientService) Delete(ctx context.Context, id int64, allowEquipment bool) error {
+	err := s.clients.Delete(ctx, id, allowEquipment)
+	if errors.Is(err, repositories.ErrClientHasEquipment) {
+		return Detail(http.StatusConflict, "У клиента есть оборудование. Перенесите его или поручите удаление сотруднику с соответствующим правом.")
 	}
-	if err := s.clients.Delete(ctx, id); err != nil {
-		return err
-	}
-	if c.UserID != nil {
-		u, err := s.users.GetByID(ctx, *c.UserID)
-		if err != nil {
-			return err
-		}
-		if u != nil && u.Role == types.RoleUser {
-			return s.users.Delete(ctx, u.ID)
-		}
-	}
-	return nil
+	return err
 }
 
 // Devices — всё оборудование клиента.

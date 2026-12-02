@@ -2,9 +2,11 @@ package repositories
 
 import (
 	"context"
+	"errors"
 
 	"ata-energo/types"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -123,7 +125,40 @@ func (r *ClientRepo) Update(ctx context.Context, c *types.Client) error {
 	return err
 }
 
-func (r *ClientRepo) Delete(ctx context.Context, id int64) error {
-	_, err := r.pool.Exec(ctx, `DELETE FROM clients WHERE id = $1`, id)
-	return err
+var ErrClientHasEquipment = errors.New("client has equipment")
+
+func (r *ClientRepo) Delete(ctx context.Context, id int64, allowEquipment bool) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var userID *int64
+	err = tx.QueryRow(ctx, `SELECT user_id FROM clients WHERE id=$1 FOR UPDATE`, id).Scan(&userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !allowEquipment {
+		var equipment bool
+		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM devices WHERE client_id=$1)
+			OR EXISTS(SELECT 1 FROM modems WHERE client_id=$1)`, id).Scan(&equipment)
+		if err != nil {
+			return err
+		}
+		if equipment {
+			return ErrClientHasEquipment
+		}
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM clients WHERE id=$1`, id); err != nil {
+		return err
+	}
+	if userID != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM users WHERE id=$1 AND role='user'`, *userID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
 }

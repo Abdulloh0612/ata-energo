@@ -962,6 +962,40 @@ const docTemplate = `{
                 }
             }
         },
+        "/crm/agent/chat": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "CRM"
+                ],
+                "summary": "Ассистент диспетчерской: ответ и предложенные изменения настроек",
+                "parameters": [
+                    {
+                        "description": "{history:[{role,text}]}",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
         "/crm/assignees": {
             "get": {
                 "security": [
@@ -985,6 +1019,271 @@ const docTemplate = `{
                         }
                     }
                 }
+            }
+        },
+        "/crm/ems/gateways": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "EMS"
+                ],
+                "summary": "EMS-шлюзы: список",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "additionalProperties": true
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "EMS"
+                ],
+                "summary": "EMS-шлюзы: добавить",
+                "responses": {}
+            }
+        },
+        "/crm/ems/gateways/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "EMS"
+                ],
+                "summary": "EMS-шлюз и журнал команд",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {}
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "EMS"
+                ],
+                "summary": "EMS-шлюз: удалить",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {}
+            },
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "EMS"
+                ],
+                "summary": "EMS-шлюз: изменить",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {}
+            }
+        },
+        "/crm/ems/gateways/{id}/actions/{action}": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "EMS"
+                ],
+                "summary": "EMS-шлюз: команда (reboot | restart_fert | sync_time)",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Команда",
+                        "name": "action",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {}
+            }
+        },
+        "/crm/ems/gateways/{id}/alarms": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "EMS"
+                ],
+                "summary": "EMS-шлюз: аварии (kind=active — текущие, log — журнал за сутки day=YYYY-MM-DD)",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {}
+            }
+        },
+        "/crm/ems/gateways/{id}/audit": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "EMS"
+                ],
+                "summary": "EMS: журнал действий за сутки",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID шлюза",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "YYYY-MM-DD (по умолчанию сегодня)",
+                        "name": "day",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "показывать открытие страниц",
+                        "name": "views",
+                        "in": "query"
+                    }
+                ],
+                "responses": {}
+            }
+        },
+        "/crm/ems/gateways/{id}/refresh": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "EMS"
+                ],
+                "summary": "EMS-шлюз: опросить сейчас",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {}
+            }
+        },
+        "/crm/ems/gateways/{id}/sessions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "EMS"
+                ],
+                "summary": "EMS: записи сессий за сутки",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID шлюза",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "YYYY-MM-DD",
+                        "name": "day",
+                        "in": "query"
+                    }
+                ],
+                "responses": {}
+            }
+        },
+        "/crm/ems/sessions/{sid}/events": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "EMS"
+                ],
+                "summary": "EMS: события записи сессии (JSON-массив rrweb)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID сессии",
+                        "name": "sid",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {}
             }
         },
         "/crm/equipment": {
@@ -1117,6 +1416,28 @@ const docTemplate = `{
                                 "type": "object",
                                 "additionalProperties": true
                             }
+                        }
+                    }
+                }
+            }
+        },
+        "/crm/generation/totals": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "CRM"
+                ],
+                "summary": "Выработка всех объектов: сегодня, неделя, месяц, год, всё время (кВт·ч)",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
                         }
                     }
                 }
@@ -1683,6 +2004,64 @@ const docTemplate = `{
                         }
                     }
                 }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "CRM · Объекты"
+                ],
+                "summary": "Создать объект вручную",
+                "parameters": [
+                    {
+                        "description": "Название и адрес объекта",
+                        "name": "input",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/api.manualSiteInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/crm/sites/live": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "CRM · Объекты"
+                ],
+                "summary": "Текущие мощности всех объектов (для плиток «Обзора»)",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "additionalProperties": true
+                            }
+                        }
+                    }
+                }
             }
         },
         "/crm/sites/{id}": {
@@ -1711,6 +2090,71 @@ const docTemplate = `{
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "CRM · Объекты"
+                ],
+                "summary": "Удалить добавленный вручную объект",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID объекта",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "CRM · Объекты"
+                ],
+                "summary": "Изменить добавленный вручную объект",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID объекта",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Название и адрес объекта",
+                        "name": "input",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/api.manualSiteInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     }
                 }
@@ -1861,6 +2305,200 @@ const docTemplate = `{
                 }
             }
         },
+        "/crm/sites/{id}/devices/{device}/control-log": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "CRM · Объекты"
+                ],
+                "summary": "Журнал изменений настроек инвертора",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID объекта",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "ID устройства Deye",
+                        "name": "device",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "additionalProperties": true
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/crm/sites/{id}/devices/{device}/control/{command}": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "CRM · Объекты"
+                ],
+                "summary": "Изменить настройку инвертора Deye (только администратор)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID объекта",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "ID устройства Deye",
+                        "name": "device",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "enum": [
+                            "battery-mode",
+                            "battery-parameter",
+                            "battery-type",
+                            "peak-shaving",
+                            "smartload",
+                            "energy-pattern",
+                            "limit-control",
+                            "power",
+                            "solar-sell",
+                            "tou-switch",
+                            "tou",
+                            "work-mode",
+                            "dynamic"
+                        ],
+                        "type": "string",
+                        "description": "Команда",
+                        "name": "command",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "{params: JSON команды, before: значения до изменения}",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/crm/sites/{id}/devices/{device}/dynamic-read": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "CRM · Объекты"
+                ],
+                "summary": "Запросить с инвертора текущие настройки (dynamicControl/read), результат — GET .../dynamic/{orderId}",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID объекта",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "ID устройства Deye",
+                        "name": "device",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/crm/sites/{id}/devices/{device}/dynamic/{orderId}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "CRM · Объекты"
+                ],
+                "summary": "Результат чтения настроек с инвертора (gridChargeAction, TOU и т. д.)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID объекта",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "ID устройства Deye",
+                        "name": "device",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "orderId из dynamic-read",
+                        "name": "orderId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
         "/crm/sites/{id}/devices/{device}/history": {
             "post": {
                 "security": [
@@ -1902,6 +2540,89 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/deye.DeviceHistoryResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/crm/sites/{id}/devices/{device}/orders/{orderId}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "CRM · Объекты"
+                ],
+                "summary": "Статус выполнения команды Deye",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID объекта",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "ID устройства Deye",
+                        "name": "device",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "orderId из ответа команды",
+                        "name": "orderId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/crm/sites/{id}/devices/{device}/settings": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "CRM · Объекты"
+                ],
+                "summary": "Настройки инвертора Deye: система, батарея, расписание TOU",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID объекта",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "ID устройства Deye",
+                        "name": "device",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
                         }
                     }
                 }
@@ -1983,6 +2704,197 @@ const docTemplate = `{
                             "type": "object",
                             "additionalProperties": true
                         }
+                    }
+                }
+            }
+        },
+        "/crm/sites/{id}/weather": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "CRM · Объекты"
+                ],
+                "summary": "Прогноз погоды по координатам объекта",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID объекта",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/api.weatherForecast"
+                        }
+                    }
+                }
+            }
+        },
+        "/crm/stock/items": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "CRM · Склад"
+                ],
+                "summary": "Список складских позиций",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Поиск по названию или артикулу",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Включить архивные позиции",
+                        "name": "archived",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "additionalProperties": true
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "CRM · Склад"
+                ],
+                "summary": "Добавить складскую позицию",
+                "parameters": [
+                    {
+                        "description": "Складская позиция",
+                        "name": "input",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/api.stockItemInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "integer",
+                                "format": "int64"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/crm/stock/items/{id}": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "CRM · Склад"
+                ],
+                "summary": "Изменить складскую позицию",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID позиции",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Складская позиция",
+                        "name": "input",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/api.stockItemInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/crm/stock/movements": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "CRM · Склад"
+                ],
+                "summary": "Список складских движений",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "additionalProperties": true
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "CRM · Склад"
+                ],
+                "summary": "Записать складское движение",
+                "parameters": [
+                    {
+                        "description": "Складское движение",
+                        "name": "input",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/api.stockMovementInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
                     }
                 }
             }
@@ -3536,6 +4448,48 @@ const docTemplate = `{
                 }
             }
         },
+        "/isolar/accounts": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "i.Solar"
+                ],
+                "summary": "Подключить аккаунт i.Solar",
+                "responses": {}
+            }
+        },
+        "/isolar/accounts/{id}": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "i.Solar"
+                ],
+                "summary": "Изменить аккаунт i.Solar",
+                "responses": {}
+            }
+        },
+        "/isolar/accounts/{id}/test": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "i.Solar"
+                ],
+                "summary": "Проверить вход в i.Solar",
+                "responses": {}
+            }
+        },
         "/me/": {
             "get": {
                 "security": [
@@ -4361,6 +5315,20 @@ const docTemplate = `{
                 }
             }
         },
+        "/my/overview": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "Личный кабинет"
+                ],
+                "summary": "Мои станции: потоки, выработка, экономия",
+                "responses": {}
+            }
+        },
         "/my/requests": {
             "get": {
                 "security": [
@@ -4949,6 +5917,48 @@ const docTemplate = `{
                     }
                 }
             }
+        },
+        "/wattseek/accounts": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "WattSeek"
+                ],
+                "summary": "Подключить аккаунт WattSeek",
+                "responses": {}
+            }
+        },
+        "/wattseek/accounts/{id}": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "WattSeek"
+                ],
+                "summary": "Изменить аккаунт WattSeek",
+                "responses": {}
+            }
+        },
+        "/wattseek/accounts/{id}/test": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "WattSeek"
+                ],
+                "summary": "Проверить вход в WattSeek",
+                "responses": {}
+            }
         }
     },
     "definitions": {
@@ -4978,11 +5988,17 @@ const docTemplate = `{
                 "code": {
                     "type": "string"
                 },
+                "data_grants": {
+                    "$ref": "#/definitions/types.DataGrants"
+                },
                 "grants": {
                     "type": "object",
                     "additionalProperties": {
                         "$ref": "#/definitions/api.workAccess"
                     }
+                },
+                "monitoring": {
+                    "type": "boolean"
                 },
                 "name": {
                     "type": "string"
@@ -5059,6 +6075,17 @@ const docTemplate = `{
                 }
             }
         },
+        "api.manualSiteInput": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
         "api.powerThreshold": {
             "type": "object",
             "properties": {
@@ -5124,6 +6151,101 @@ const docTemplate = `{
             "properties": {
                 "client_id": {
                     "type": "integer"
+                }
+            }
+        },
+        "api.stockItemInput": {
+            "type": "object",
+            "properties": {
+                "buy_price": {
+                    "type": "number"
+                },
+                "category": {
+                    "type": "string"
+                },
+                "location": {
+                    "type": "string"
+                },
+                "min_qty": {
+                    "type": "number"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "sell_price": {
+                    "type": "number"
+                },
+                "sku": {
+                    "type": "string"
+                },
+                "unit": {
+                    "type": "string"
+                }
+            }
+        },
+        "api.stockMovementInput": {
+            "type": "object",
+            "properties": {
+                "item_id": {
+                    "type": "integer"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "quantity": {
+                    "type": "number"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "unit_price": {
+                    "type": "number"
+                }
+            }
+        },
+        "api.weatherForecast": {
+            "type": "object",
+            "properties": {
+                "steps": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/api.weatherStep"
+                    }
+                },
+                "updated": {
+                    "type": "string"
+                }
+            }
+        },
+        "api.weatherStep": {
+            "type": "object",
+            "properties": {
+                "cloud": {
+                    "type": "number"
+                },
+                "humidity": {
+                    "type": "number"
+                },
+                "period": {
+                    "type": "integer"
+                },
+                "rain": {
+                    "type": "number"
+                },
+                "symbol": {
+                    "type": "string"
+                },
+                "temperature": {
+                    "type": "number"
+                },
+                "time": {
+                    "type": "string"
+                },
+                "wind": {
+                    "type": "number"
                 }
             }
         },
@@ -6405,6 +7527,12 @@ const docTemplate = `{
                 "kind": {
                     "type": "string"
                 },
+                "response_status": {
+                    "type": "string"
+                },
+                "response_user_id": {
+                    "type": "integer"
+                },
                 "text": {
                     "type": "string"
                 }
@@ -6466,6 +7594,10 @@ const docTemplate = `{
                 "phone": {
                     "type": "string"
                 },
+                "tariff": {
+                    "description": "residential | commercial",
+                    "type": "string"
+                },
                 "user": {
                     "type": "integer"
                 },
@@ -6500,7 +7632,33 @@ const docTemplate = `{
                 },
                 "phone": {
                     "type": "string"
+                },
+                "tariff": {
+                    "type": "string"
                 }
+            }
+        },
+        "types.DataGrant": {
+            "type": "object",
+            "properties": {
+                "create": {
+                    "type": "boolean"
+                },
+                "delete": {
+                    "type": "boolean"
+                },
+                "edit": {
+                    "type": "boolean"
+                },
+                "view": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "types.DataGrants": {
+            "type": "object",
+            "additionalProperties": {
+                "$ref": "#/definitions/types.DataGrant"
             }
         },
         "types.DeviceView": {

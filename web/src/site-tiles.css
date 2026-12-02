@@ -1,22 +1,6 @@
 .site-tiles {
   margin-bottom: 1rem;
 }
-.tiles-count {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--text-muted);
-  font-size: 0.85rem;
-}
-.tiles-count select {
-  min-height: 34px;
-  padding: 0 0.5rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-}
 .tiles-grid {
   --cols: 6;
   display: grid;
@@ -25,6 +9,7 @@
 }
 .tile {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.55rem;
   min-width: 0;
   padding: 0.85rem 0.95rem;
@@ -34,12 +19,11 @@
   color: var(--text);
   transition: border-color 0.15s;
 }
-.tile:hover {
+.tile:hover,
+.tile:focus-visible {
   border-color: var(--ink-accent);
 }
-.tile.off {
-  opacity: 0.75;
-}
+.tile.off .tile-head strong { color: var(--text-muted); }
 .tile-head {
   display: flex;
   align-items: center;
@@ -70,14 +54,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-@media (max-width: 1300px) {
+@media (max-width: 1200px) {
   .tiles-grid {
-    grid-template-columns: repeat(min(var(--cols), 2), minmax(0, 1fr));
+    grid-template-columns: repeat(min(var(--cols), 4), minmax(0, 1fr));
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 850px) {
   .tiles-grid {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(min(var(--cols), 2), minmax(0, 1fr));
   }
 }
 /* мини-схема потоков в плитке (как на странице объекта) */
@@ -85,6 +69,8 @@
   position: relative;
   width: 100%;
   aspect-ratio: 100 / 64;
+  min-height: 7.5rem;
+  max-height: 9rem;
 }
 .mf > svg {
   position: absolute;
@@ -100,41 +86,11 @@
   stroke-dasharray: 2.4 2;
   vector-effect: non-scaling-stroke;
 }
-.mf-route.active {
-  stroke-width: 1.6;
-  animation: mf-dash 1.2s linear infinite;
-}
-.mf-route.reverse {
-  animation-direction: reverse;
-}
-.mf-route.pv,
-.mf-dot.pv {
-  stroke: #f2b705;
-  fill: #f2b705;
-}
-.mf-route.grid,
-.mf-dot.grid {
-  stroke: #8fa3bf;
-  fill: #8fa3bf;
-}
-.mf-route.battery,
-.mf-dot.battery {
-  stroke: var(--accent);
-  fill: var(--accent);
-}
-.mf-route.load,
-.mf-dot.load {
-  stroke: var(--success);
-  fill: var(--success);
-}
-.mf-route.active {
-  fill: none;
-}
-@keyframes mf-dash {
-  to {
-    stroke-dashoffset: -8.8;
-  }
-}
+.mf-route.active { stroke-width: 1.6; }
+.mf-route.pv { stroke: #f2b705; }
+.mf-route.grid { stroke: #8fa3bf; }
+.mf-route.battery { stroke: var(--accent); }
+.mf-route.load { stroke: var(--success); }
 .mf-node {
   position: absolute;
   transform: translate(-50%, -50%);
@@ -184,67 +140,65 @@
   text-align: center;
 }
 /* выработка за всё время — справа в заголовке плитки */
-.tile-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-total { margin-left: auto; flex: none; color: var(--text-muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
+@media (max-width: 440px) {
+  .tiles-grid { grid-template-columns: minmax(0, 1fr); }
+}
 
-/* вариант A: кольцо батареи + три крупные цифры */
-.tile { gap: 0.85rem; padding: 1rem 1.1rem; }
-.tile-head strong { font-size: 1.05rem; }
-.tile-state {
-  margin-left: auto;
-  flex: none;
-  padding: 2px 10px;
-  border-radius: 999px;
-  font-size: 0.75rem;
-  font-weight: 600;
+.site-tiles .cardhead {
+  flex-wrap: wrap;
+}
+.tiles-range,
+.tiles-pagination > span {
   white-space: nowrap;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
 }
-.tile-state.on { color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
-.tile-state.off { color: var(--text-muted); background: color-mix(in srgb, var(--text-muted) 14%, transparent); }
-.tile-state.err { color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
-.tile-body { display: flex; align-items: center; gap: 1rem; min-width: 0; }
-.soc-ring { flex: none; width: 88px; height: 88px; }
-.soc-track { fill: none; stroke: var(--border); stroke-width: 8; }
-.soc-fill { fill: none; stroke: var(--success); stroke-width: 8; stroke-linecap: round; transition: stroke-dasharray 0.6s; }
-.soc-ring.discharge .soc-fill { stroke: var(--warning); }
-.soc-ring.idle .soc-fill { stroke: var(--accent); }
-.soc-pct { fill: var(--text); font: 600 19px/1 var(--mono, inherit); text-anchor: middle; }
-.soc-mode { fill: var(--text-muted); font-size: 11px; text-anchor: middle; }
-.soc-ring.charge .soc-mode { fill: var(--success); }
-.soc-ring.discharge .soc-mode { fill: var(--warning); }
-.tile-metrics { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.45rem; }
-.tile-metric {
-  min-width: 0;
-  padding: 0.55rem 0.6rem;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--text-muted) 8%, transparent);
+.tiles-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.55rem;
+  margin-top: 1rem;
 }
-.tile-metric small { display: flex; align-items: center; gap: 4px; color: var(--text-muted); font-size: 0.75rem; white-space: nowrap; }
-.tile-metric b { display: block; margin-top: 4px; font-size: 1.3rem; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text-muted); }
-.tile-metric b span { font-size: 0.75rem; font-weight: 500; }
-.tile-metric.on b { color: var(--text); }
-.tile-metric.pv.on small { color: #d99a00; }
-.tile-metric.grid.on small { color: #7f93b0; }
-.tile-metric.load.on small { color: var(--success); }
-.tile-foot { display: flex; gap: 0.75rem; justify-content: space-between; font-size: 0.78rem; }
-.tile-foot > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.tile-total { flex: none; color: var(--text-muted); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-@media (max-width: 420px) {
-  .soc-ring { width: 72px; height: 72px; }
-  .tile-metric b { font-size: 1.1rem; }
+.tiles-pagination .btn { min-height: var(--tap); }
+.tile {
+  background: linear-gradient(180deg, var(--surface), var(--surface-2));
 }
-.soc-ring.stale .soc-fill { stroke: var(--text-muted); opacity: 0.5; }
-.soc-ring.stale .soc-pct { fill: var(--text-muted); }
-/* плитки на 20% меньше: уже колонка (влезает 4 в ряд на широком экране) и мельче содержимое */
-.tiles-grid { grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)) !important; gap: 0.6rem; }
-.tile { gap: 0.65rem; padding: 0.8rem 0.9rem; }
-.tile-head strong { font-size: 0.9rem; }
-.tile-state { padding: 1px 8px; font-size: 0.68rem; }
-.tile-body { gap: 0.8rem; }
-.soc-ring { width: 70px; height: 70px; }
-.tile-metrics { gap: 0.35rem; }
-.tile-metric { padding: 0.45rem 0.5rem; border-radius: 8px; }
-.tile-metric small { font-size: 0.68rem; }
-.tile-metric b { margin-top: 3px; font-size: 1.05rem; }
-.tile-metric b span { font-size: 0.68rem; }
-.tile-foot { font-size: 0.7rem; }
+.tile-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.tile-total {
+  grid-column: 2;
+  margin-left: 0;
+  justify-self: start;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mf-route.active {
+    animation: mini-flow 1.8s linear infinite;
+  }
+  .mf-route.reverse {
+    animation-direction: reverse;
+  }
+}
+@keyframes mini-flow {
+  to { stroke-dashoffset: -8.8; }
+}
+
+.tile-placeholder {
+  align-content: start;
+}
+.tile-placeholder > span {
+  display: block;
+  width: 62%;
+  height: 1rem;
+  border-radius: var(--r-sm);
+  background: var(--border);
+}
+.tile-placeholder > span:last-child {
+  width: 42%;
+  margin: 0 auto 1.25rem;
+}

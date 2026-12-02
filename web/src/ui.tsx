@@ -4,36 +4,26 @@ import * as Menu from "@radix-ui/react-dropdown-menu";
 import {
   X,
   RadioTower,
-  RotateCw,
   Layers3,
   Search,
   Check,
   ChevronDown,
 } from "lucide-react";
 import { Link } from "react-router-dom";
-// Фирменный логотип AtaEnergo (файлы с ataenergo.kg в /brand): в развёрнутом меню — надпись,
-// в свёрнутом — значок приложения. На тёмных темах и на фото входа — белая надпись.
-export function Brand() {
-  return (
-    <span className="brand">
-      <img className="brand-mark brand-app" src="/brand/logo-app.png" alt="" width={37} height={37} />
-      <span className="brand-word">
-        <img className="on-light" src="/brand/logo.png" alt="AtaEnergo" width={720} height={195} />
-        <img className="on-dark" src="/brand/logo-white.png" alt="" aria-hidden="true" width={720} height={195} />
-      </span>
-    </span>
-  );
-}
+export { Brand, Failure, Loading, Toasts } from "./ui-base";
+
 export function Modal({
   title,
   open,
   onClose,
   children,
+  className = "",
 }: {
   title: string;
   open: boolean;
   onClose: () => void;
   children: ReactNode;
+  className?: string;
 }) {
   return (
     <Dialog.Root
@@ -44,7 +34,7 @@ export function Modal({
     >
       <Dialog.Portal>
         <Dialog.Overlay className="veil" />
-        <Dialog.Content className="dialog" aria-describedby={undefined}>
+        <Dialog.Content className={["dialog", className].filter(Boolean).join(" ")} aria-describedby={undefined}>
           <div className="row between">
             <Dialog.Title>{title}</Dialog.Title>
             <Dialog.Close className="iconbtn" aria-label="Закрыть">
@@ -57,59 +47,11 @@ export function Modal({
     </Dialog.Root>
   );
 }
-export function Toasts() {
-  const [message, set] = useState("");
-  useEffect(() => {
-    let id = 0;
-    const cb = (e: Event) => {
-      set((e as CustomEvent).detail);
-      clearTimeout(id);
-      id = window.setTimeout(() => set(""), 5000);
-    };
-    window.addEventListener("ata:toast", cb);
-    return () => {
-      window.removeEventListener("ata:toast", cb);
-      clearTimeout(id);
-    };
-  }, []);
-  return (
-    <div role="status" className={message ? "toast" : ""}>
-      {message}
-    </div>
-  );
-}
-export function Loading() {
-  return (
-    <div className="skeleton" role="status" aria-label="Загрузка">
-      <i />
-      <i />
-      <i />
-    </div>
-  );
-}
 export function Empty({ children }: { children: ReactNode }) {
   return (
     <div className="empty">
       <Layers3 size={24} />
       <span>{children}</span>
-    </div>
-  );
-}
-export function Failure({
-  retry,
-  message = "Не удалось загрузить данные.",
-}: {
-  retry?: () => void;
-  message?: string;
-}) {
-  return (
-    <div role="alert" className="failure">
-      {message}{" "}
-      {retry && (
-        <button className="btn" onClick={retry}>
-          <RotateCw size={15} /> Повторить
-        </button>
-      )}
     </div>
   );
 }

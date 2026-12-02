@@ -41,10 +41,10 @@ COPY services/ ./services/
 COPY types/ ./types/
 COPY config/ ./config/
 
-# Готовые бинарники из prebuilt/ (собраны на ПК: на сервере 2 ГБ памяти, компилятору SDK Anthropic не хватает).
-# Если папка пустая — собираем здесь, как раньше.
+# На маломощном сервере можно собрать бинарники заранее и включить USE_PREBUILT.
+ARG USE_PREBUILT=false
 COPY prebuilt/ ./prebuilt/
-RUN if [ -f prebuilt/server_process ]; then       cp prebuilt/server_process /usr/src/app/tmp/server_process && cp prebuilt/bin/* /usr/src/app/tmp/bin/;     else       CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /usr/src/app/tmp/server_process ./main.go &&       CGO_ENABLED=0 GOOS=linux go build -o /usr/src/app/tmp/bin/ ./cmd/seed ./cmd/seeddata ./cmd/createagent ./cmd/worker ./cmd/hashpass;     fi
+RUN if [ "$USE_PREBUILT" = "true" ]; then       cp prebuilt/server_process /usr/src/app/tmp/server_process && cp prebuilt/bin/* /usr/src/app/tmp/bin/;     else       CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /usr/src/app/tmp/server_process ./main.go &&       CGO_ENABLED=0 GOOS=linux go build -o /usr/src/app/tmp/bin/ ./cmd/seed ./cmd/seeddata ./cmd/createagent ./cmd/worker ./cmd/hashpass;     fi
 
 FROM node:22-alpine AS frontend
 WORKDIR /ui

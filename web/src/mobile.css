@@ -43,11 +43,10 @@
     width: 1.3rem;
     height: 1.3rem;
   }
-  .inv-table tbody tr:hover,
-  .btn:hover {
+  .inv-table tbody tr:hover {
     background: inherit;
   }
-  .btn:active,
+  .btn:not(.primary):active,
   .iconbtn:active,
   .inv-table tbody tr:active {
     background: var(--surface-2);

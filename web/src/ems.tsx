@@ -24,6 +24,15 @@ const commands: Record<Command, { title: string; text: string; danger?: boolean 
   reboot: { title: "Перезагрузить шлюз", text: "Шлюз полностью перезагрузится. Мониторинг и управление станцией будут недоступны 2–3 минуты, затем туннель поднимется сам.", danger: true },
 };
 const actionNames: Record<string, string> = { reboot: "Перезагрузка", restart_fert: "Перезапуск Fert", sync_time: "Синхронизация времени" };
+const percentFormat = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 });
+
+function displayPercent(value?: string) {
+  if (!value) return "—";
+  const match = /^([+-]?\d+(?:[.,]\d+)?)\s*%$/u.exec(value.trim());
+  if (!match) return value;
+  return `${percentFormat.format(Number(match[1].replace(",", ".")))}\u00a0%`;
+}
+
 const today = () => new Date().toLocaleDateString("sv-SE");
 
 export default function EmsGateways() {
@@ -38,7 +47,7 @@ export default function EmsGateways() {
       <PageHead
         title="EMS-шлюзы"
         subtitle="Шлюзы на объектах через защищённый туннель: состояние, аварии, перезагрузка"
-        action={<button className="button primary" onClick={() => setEditing("new")}><Plus size={16} /> Добавить шлюз</button>}
+        action={<button className="btn primary" onClick={() => setEditing("new")}><Plus size={16} /> Добавить шлюз</button>}
       />
       {list.isLoading ? <Loading /> : list.error ? <Failure message="Не удалось загрузить шлюзы." retry={() => void list.refetch()} /> : !list.data?.length ? (
         <Empty>Шлюзов пока нет. Добавьте первый: нужен адрес его туннеля на сервере.</Empty>
@@ -46,7 +55,7 @@ export default function EmsGateways() {
         <>
           <div className="ems-grid">
             {list.data.map((g) => (
-              <button key={g.id} className={"ems-card" + (current?.id === g.id ? " active" : "")} onClick={() => setSelected(g.id)}>
+              <button key={g.id} className={"ems-card" + (current?.id === g.id ? " active" : "")} aria-pressed={current?.id === g.id} onClick={() => setSelected(g.id)}>
                 <div className="ems-card-head">
                   <Router size={18} />
                   <strong>{g.name}</strong>
@@ -54,7 +63,7 @@ export default function EmsGateways() {
                 </div>
                 <small>{g.status.project || "Проект неизвестен"}{g.status.version ? ` · ${g.status.version}` : ""}</small>
                 <dl className="ems-metrics">
-                  <div><dt>CPU</dt><dd>{g.status.cpu || "—"}</dd></div>
+                  <div><dt>CPU</dt><dd>{displayPercent(g.status.cpu)}</dd></div>
                   <div><dt>Температура</dt><dd>{g.status.cpu_temp || "—"}</dd></div>
                   <div><dt>Диск</dt><dd>{g.status.disk || "—"}</dd></div>
                 </dl>
@@ -103,16 +112,16 @@ function Detail({ gateway: g, edit, reload }: { gateway: Gateway; edit: () => vo
           {g.note && <p className="muted">{g.note}</p>}
         </div>
         <div className="ems-actions">
-          <button className="button" onClick={() => void refresh()} disabled={!!busy}><RefreshCw size={16} /> {busy === "refresh" ? "Опрос…" : "Обновить"}</button>
-          {g.ui_url && <a className="button" href={g.ui_url} target="_blank" rel="noreferrer"><ExternalLink size={16} /> Интерфейс шлюза</a>}
-          <button className="button" onClick={edit}><Pencil size={16} /> Изменить</button>
+          <button className="btn" onClick={() => void refresh()} disabled={!!busy}><RefreshCw size={16} /> {busy === "refresh" ? "Опрос…" : "Обновить"}</button>
+          {g.ui_url && <a className="btn" href={g.ui_url} target="_blank" rel="noreferrer"><ExternalLink size={16} /> Интерфейс шлюза</a>}
+          <button className="btn" onClick={edit}><Pencil size={16} /> Изменить</button>
         </div>
       </div>
 
       <div className="ems-commands">
-        <button className="button" disabled={!g.online || !!busy} onClick={() => setConfirm("sync_time")}><Clock size={16} /> {busy === "sync_time" ? "Выполняется…" : "Синхронизировать время"}</button>
-        <button className="button" disabled={!g.online || !!busy} onClick={() => setConfirm("restart_fert")}><RotateCcw size={16} /> {busy === "restart_fert" ? "Выполняется…" : "Перезапустить Fert"}</button>
-        <button className="button danger" disabled={!g.online || !!busy} onClick={() => setConfirm("reboot")}><Power size={16} /> {busy === "reboot" ? "Выполняется…" : "Перезагрузить шлюз"}</button>
+        <button className="btn" disabled={!g.online || !!busy} onClick={() => setConfirm("sync_time")}><Clock size={16} /> {busy === "sync_time" ? "Выполняется…" : "Синхронизировать время"}</button>
+        <button className="btn" disabled={!g.online || !!busy} onClick={() => setConfirm("restart_fert")}><RotateCcw size={16} /> {busy === "restart_fert" ? "Выполняется…" : "Перезапустить Fert"}</button>
+        <button className="btn danger" disabled={!g.online || !!busy} onClick={() => setConfirm("reboot")}><Power size={16} /> {busy === "reboot" ? "Выполняется…" : "Перезагрузить шлюз"}</button>
         {!g.online && <span className="muted">Команды доступны, когда шлюз на связи</span>}
       </div>
 
@@ -120,7 +129,7 @@ function Detail({ gateway: g, edit, reload }: { gateway: Gateway; edit: () => vo
         <div>
           <h3>Ресурсы</h3>
           <dl className="ems-metrics wide">
-            <div><dt>CPU</dt><dd>{s.cpu || "—"}</dd></div>
+            <div><dt>CPU</dt><dd>{displayPercent(s.cpu)}</dd></div>
             <div><dt>Температура CPU</dt><dd>{s.cpu_temp || "—"}</dd></div>
             <div><dt>Память</dt><dd>{s.mem_used && s.mem_total ? `${s.mem_used} из ${s.mem_total}` : "—"}</dd></div>
             <div><dt>Диск</dt><dd>{s.disk || "—"}</dd></div>
@@ -194,8 +203,8 @@ function Detail({ gateway: g, edit, reload }: { gateway: Gateway; edit: () => vo
           <p>{commands[confirm].text}</p>
           <p className="muted">Шлюз: {g.name}</p>
           <div className="ems-confirm">
-            <button className="button" onClick={() => setConfirm(null)}>Отмена</button>
-            <button className={"button " + (commands[confirm].danger ? "danger" : "primary")} onClick={() => void run(confirm)}>{commands[confirm].title}</button>
+            <button className="btn" onClick={() => setConfirm(null)}>Отмена</button>
+            <button className={"btn " + (commands[confirm].danger ? "danger" : "primary")} onClick={() => void run(confirm)}>{commands[confirm].title}</button>
           </div>
         </Modal>
       )}
@@ -234,9 +243,9 @@ function Editor({ gateway, close, done }: { gateway: Gateway | null; close: () =
         {error && <p className="ems-error">{error}</p>}
         <div className="ems-confirm">
           {gateway && (remove
-            ? <button type="button" className="button danger" disabled={busy} onClick={() => void del()}>Точно удалить</button>
-            : <button type="button" className="button" onClick={() => setRemove(true)}>Удалить</button>)}
-          <button className="button primary" disabled={busy}>{busy ? "Сохранение…" : "Сохранить"}</button>
+            ? <button type="button" className="btn danger" disabled={busy} onClick={() => void del()}>Точно удалить</button>
+            : <button type="button" className="btn" onClick={() => setRemove(true)}>Удалить</button>)}
+          <button className="btn primary" disabled={busy}>{busy ? "Сохранение…" : "Сохранить"}</button>
         </div>
       </form>
     </Modal>

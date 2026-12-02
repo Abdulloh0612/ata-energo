@@ -67,7 +67,7 @@ func registerCRMEquipment(router fiber.Router, pool *pgxpool.Pool) {
 		u := middleware.GetUser(c)
 		return crmJSON(c, pool, `SELECT to_jsonb(x) || jsonb_build_object('can_edit',
 			($2::boolean OR $3::boolean AND EXISTS(SELECT 1 FROM crm_work WHERE device_id=$1 AND assignee_id=$4 AND status<>'closed')))
-			FROM (`+conditionQuery+` WHERE d.id=$1) x`, id, u.IsManager(), u.Role == types.RoleTechnician, u.ID)
+			FROM (`+conditionQuery+` WHERE d.id=$1) x`, id, u.IsManager() || u.IsCustomCRMRole() && u.EffectiveDataGrants()["devices"].Edit, u.Role == types.RoleTechnician, u.ID)
 	})
 	// @Summary Обновить данные обслуживания
 	// @Tags CRM · Оборудование
@@ -78,7 +78,7 @@ func registerCRMEquipment(router fiber.Router, pool *pgxpool.Pool) {
 	// @Router /crm/equipment/{id} [put]
 	equip.Put("/:id", func(c *fiber.Ctx) error {
 		u := middleware.GetUser(c)
-		if !u.IsManager() && u.Role != types.RoleTechnician {
+		if !u.IsManager() && u.Role != types.RoleTechnician && !(u.IsCustomCRMRole() && u.EffectiveDataGrants()["devices"].Edit) {
 			return fiber.ErrForbidden
 		}
 		id, err := strconv.ParseInt(c.Params("id"), 10, 64)
@@ -110,7 +110,7 @@ func registerCRMEquipment(router fiber.Router, pool *pgxpool.Pool) {
 		AND ($9::boolean OR EXISTS (SELECT 1 FROM crm_work w WHERE w.device_id=d.id AND w.assignee_id=$10 AND w.status<>'closed'))
 		ON CONFLICT (device_id) DO UPDATE SET model=excluded.model,nominal_watts=excluded.nominal_watts,installed_on=excluded.installed_on,
 		serviced_on=excluded.serviced_on,service_due_on=excluded.service_due_on,warranty_until=excluded.warranty_until,maintenance=excluded.maintenance
-		RETURNING device_id`, id, in.Model, in.NominalWatts, in.InstalledOn, in.ServicedOn, in.ServiceDueOn, in.WarrantyUntil, in.Maintenance, u.IsManager(), u.ID).Scan(&result)
+		RETURNING device_id`, id, in.Model, in.NominalWatts, in.InstalledOn, in.ServicedOn, in.ServiceDueOn, in.WarrantyUntil, in.Maintenance, u.IsManager() || u.IsCustomCRMRole() && u.EffectiveDataGrants()["devices"].Edit, u.ID).Scan(&result)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fiber.ErrNotFound
 		}

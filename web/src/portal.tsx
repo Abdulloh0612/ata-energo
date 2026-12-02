@@ -22,7 +22,7 @@ import {
   PageHead,
   StatusBadge,
 } from "./ui";
-import { Generation } from "./dashboard";
+import { Generation } from "./generation";
 import { MyEnergy } from "./my-energy";
 interface Appeal {
   id: number;

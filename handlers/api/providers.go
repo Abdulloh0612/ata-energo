@@ -68,6 +68,8 @@ type providerState struct {
 }
 
 func RegisterProviders(router fiber.Router, pool *pgxpool.Pool, catalog *services.ProviderCatalog, deyeService *services.DeyeService) {
+	registerManualSites(router, pool)
+	registerSiteWeather(router, pool)
 	// @Summary Объекты станций
 	// @Tags CRM · Объекты
 	// @Security BearerAuth
@@ -75,8 +77,8 @@ func RegisterProviders(router fiber.Router, pool *pgxpool.Pool, catalog *service
 	// @Success 200 {array} map[string]interface{}
 	// @Router /crm/sites [get]
 	router.Get("/sites", middleware.StaffOnly(), func(c *fiber.Ctx) error {
-		return crmJSON(c, pool, installationQuery+`SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY name,id),'[]'::jsonb)
-			FROM enriched e WHERE ($1='' OR provider_code=ANY(string_to_array($1,',')))`, c.Query("provider"))
+		return crmJSON(c, pool, installationQuery+`SELECT coalesce(jsonb_agg(to_jsonb(e) - ($2::text[] || CASE WHEN e.catalog_id IS NULL AND 'client_id'=ANY($2::text[]) THEN ARRAY['address'] ELSE ARRAY[]::text[] END) ORDER BY name,id),'[]'::jsonb)
+			FROM enriched e WHERE ($1='' OR provider_code=ANY(string_to_array($1,',')))`, c.Query("provider"), siteFields(middleware.GetUser(c)))
 	})
 	// @Summary Карточка объекта и его устройства
 	// @Tags CRM · Объекты
@@ -85,10 +87,10 @@ func RegisterProviders(router fiber.Router, pool *pgxpool.Pool, catalog *service
 	// @Success 200 {object} map[string]interface{}
 	// @Router /crm/sites/{id} [get]
 	router.Get("/sites/:id", middleware.StaffOnly(), func(c *fiber.Ctx) error {
-		return crmJSON(c, pool, installationQuery+`SELECT to_jsonb(e) || jsonb_build_object('devices',
+		return crmJSON(c, pool, installationQuery+`SELECT (to_jsonb(e) || jsonb_build_object('devices',
 			(SELECT coalesce(jsonb_agg(jsonb_build_object('id',d.id,'name',d.name,'serial_number',d.serial_number,
-			'status',d.status,'power',d.last_data->'power') ORDER BY d.id),'[]'::jsonb) FROM devices d WHERE d.modem_id=ANY(e.modem_ids)))
-			FROM enriched e WHERE e.id=$1`, c.Params("id"))
+			'status',d.status,'power',CASE WHEN $3::boolean THEN d.last_data->'power' END) ORDER BY d.id),'[]'::jsonb) FROM devices d WHERE d.modem_id=ANY(e.modem_ids)))) - ($2::text[] || CASE WHEN e.catalog_id IS NULL AND 'client_id'=ANY($2::text[]) THEN ARRAY['address'] ELSE ARRAY[]::text[] END)
+			FROM enriched e WHERE e.id=$1`, c.Params("id"), siteFields(middleware.GetUser(c)), middleware.GetUser(c).CanViewData("telemetry"))
 	})
 	router.Get("/sites/:id/telemetry", middleware.StaffOnly(), func(c *fiber.Ctx) error {
 		return siteTelemetry(c, pool, deyeService)
@@ -112,7 +114,7 @@ func RegisterProviders(router fiber.Router, pool *pgxpool.Pool, catalog *service
 	// @Router /crm/sites/{id}/client [put]
 	router.Put("/sites/:id/client", middleware.StaffOnly(), func(c *fiber.Ctx) error {
 		u := middleware.GetUser(c)
-		if !u.IsManager() && u.Role != types.RoleCRMManager {
+		if !u.IsManager() && u.Role != types.RoleCRMManager && !(u.IsCustomCRMRole() && u.EffectiveDataGrants()["sites"].Edit) {
 			return fiber.ErrForbidden
 		}
 		id, err := strconv.ParseInt(strings.TrimPrefix(c.Params("id"), "s"), 10, 64)
