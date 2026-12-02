@@ -70,14 +70,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-@media (max-width: 1200px) {
-  .tiles-grid {
-    grid-template-columns: repeat(min(var(--cols), 4), minmax(0, 1fr));
-  }
-}
-@media (max-width: 850px) {
+@media (max-width: 1300px) {
   .tiles-grid {
     grid-template-columns: repeat(min(var(--cols), 2), minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .tiles-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 /* мини-схема потоков в плитке (как на странице объекта) */
@@ -185,4 +185,66 @@
 }
 /* выработка за всё время — справа в заголовке плитки */
 .tile-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tile-total { margin-left: auto; flex: none; color: var(--text-muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+
+/* вариант A: кольцо батареи + три крупные цифры */
+.tile { gap: 0.85rem; padding: 1rem 1.1rem; }
+.tile-head strong { font-size: 1.05rem; }
+.tile-state {
+  margin-left: auto;
+  flex: none;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tile-state.on { color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
+.tile-state.off { color: var(--text-muted); background: color-mix(in srgb, var(--text-muted) 14%, transparent); }
+.tile-state.err { color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
+.tile-body { display: flex; align-items: center; gap: 1rem; min-width: 0; }
+.soc-ring { flex: none; width: 88px; height: 88px; }
+.soc-track { fill: none; stroke: var(--border); stroke-width: 8; }
+.soc-fill { fill: none; stroke: var(--success); stroke-width: 8; stroke-linecap: round; transition: stroke-dasharray 0.6s; }
+.soc-ring.discharge .soc-fill { stroke: var(--warning); }
+.soc-ring.idle .soc-fill { stroke: var(--accent); }
+.soc-pct { fill: var(--text); font: 600 19px/1 var(--mono, inherit); text-anchor: middle; }
+.soc-mode { fill: var(--text-muted); font-size: 11px; text-anchor: middle; }
+.soc-ring.charge .soc-mode { fill: var(--success); }
+.soc-ring.discharge .soc-mode { fill: var(--warning); }
+.tile-metrics { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.45rem; }
+.tile-metric {
+  min-width: 0;
+  padding: 0.55rem 0.6rem;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text-muted) 8%, transparent);
+}
+.tile-metric small { display: flex; align-items: center; gap: 4px; color: var(--text-muted); font-size: 0.75rem; white-space: nowrap; }
+.tile-metric b { display: block; margin-top: 4px; font-size: 1.3rem; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text-muted); }
+.tile-metric b span { font-size: 0.75rem; font-weight: 500; }
+.tile-metric.on b { color: var(--text); }
+.tile-metric.pv.on small { color: #d99a00; }
+.tile-metric.grid.on small { color: #7f93b0; }
+.tile-metric.load.on small { color: var(--success); }
+.tile-foot { display: flex; gap: 0.75rem; justify-content: space-between; font-size: 0.78rem; }
+.tile-foot > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tile-total { flex: none; color: var(--text-muted); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 420px) {
+  .soc-ring { width: 72px; height: 72px; }
+  .tile-metric b { font-size: 1.1rem; }
+}
+.soc-ring.stale .soc-fill { stroke: var(--text-muted); opacity: 0.5; }
+.soc-ring.stale .soc-pct { fill: var(--text-muted); }
+/* плитки на 20% меньше: уже колонка (влезает 4 в ряд на широком экране) и мельче содержимое */
+.tiles-grid { grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)) !important; gap: 0.6rem; }
+.tile { gap: 0.65rem; padding: 0.8rem 0.9rem; }
+.tile-head strong { font-size: 0.9rem; }
+.tile-state { padding: 1px 8px; font-size: 0.68rem; }
+.tile-body { gap: 0.8rem; }
+.soc-ring { width: 70px; height: 70px; }
+.tile-metrics { gap: 0.35rem; }
+.tile-metric { padding: 0.45rem 0.5rem; border-radius: 8px; }
+.tile-metric small { font-size: 0.68rem; }
+.tile-metric b { margin-top: 3px; font-size: 1.05rem; }
+.tile-metric b span { font-size: 0.68rem; }
+.tile-foot { font-size: 0.7rem; }

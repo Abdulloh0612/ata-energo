@@ -83,6 +83,8 @@ func New() (*Server, error) {
 
 	// Vite emits content-hashed assets. Only browser navigation receives the SPA shell.
 	app.Get("/station-dashboard.html", func(c *fiber.Ctx) error {
+		// без no-cache браузер держал старую копию дашборда станции после выкладок
+		c.Set(fiber.HeaderCacheControl, "no-cache")
 		return c.SendFile("web/dist/station-dashboard.html")
 	})
 	app.Static("/assets", "web/dist/assets", fiber.Static{MaxAge: 31536000})
@@ -152,6 +154,7 @@ func registerRoutes(app *fiber.App, s Services) {
 	api.Get("/me", jwt, authH.Me)
 	apihandler.RegisterValueClouds(api.Group("", jwt), s.Pool, s.ValueClouds)
 	apihandler.RegisterISolar(api.Group("", jwt), s.ISolar)
+	apihandler.RegisterWattSeek(api.Group("", jwt), s.WattSeek)
 	// /crm/sites/live — раньше /crm/sites/:id, иначе «live» примется за ID объекта
 	apihandler.RegisterSitesLive(api.Group("/crm", jwt), s.Pool, s.Deye, s.ValueClouds)
 	apihandler.RegisterCRM(api.Group("/crm", jwt), s.Pool)

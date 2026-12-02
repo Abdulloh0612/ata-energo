@@ -32,7 +32,6 @@ import { CardHead, Empty, Failure, Loading, PageHead } from "./ui";
 import { SiteTiles } from "./site-tiles";
 import { VoiceAgent } from "./voice-agent";
 import {
-  SiteMap,
   TelemetryChart,
   type Period,
   type HistorySample,
@@ -243,12 +242,10 @@ export function Dashboard() {
       <div className="stats">
         {stats.map((s) => (
           <Link to={s.url} className={"stat " + s.tone} key={s.name}>
-            <span className="stat-icons">
-              <s.icon size={18} />
-              <ArrowUpRight size={15} />
-            </span>
+            <s.icon className="stat-icon" size={20} />
             <span className="stat-number">{s.value ?? "—"}</span>
-            <span>{s.name}</span>
+            <span className="stat-name">{s.name}</span>
+            <ArrowUpRight className="stat-go" size={15} />
           </Link>
         ))}
       </div>
@@ -273,14 +270,6 @@ export function Dashboard() {
           ) : (
             <AlertFeed items={(alerts.data ?? []).slice(0, 4)} />
           )}
-        </section>
-        <section className="card">
-          <CardHead title="Карта объектов" href="/sites?view=map" />
-          <SiteMap
-            sites={activeSites ?? []}
-            compact
-            onOpen={(id) => navigate("/sites/" + id)}
-          />
         </section>
         <section className="card">
           <CardHead

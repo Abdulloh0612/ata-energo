@@ -1,4 +1,4 @@
-import { FilterChip, LiveValue, SearchField } from "./ui";
+import { FilterChip, LiveValue, Modal, SearchField } from "./ui";
 import "./filters.css";
 import { StationDashboard } from "./station-dashboard";
 import { validateForm } from "./form";
@@ -45,6 +45,7 @@ import {
   Wrench,
   X,
   Zap,
+  Trash2,
 } from "lucide-react";
 import { api, toast, useList, useSession, useLiveDevices } from "./core";
 import { BatteryRing, SiteMap, TelemetryChart } from "./visuals";
@@ -1527,7 +1528,12 @@ function ClientDetails({ id }: { id: string }) {
             </span>
           </>
         }
-        action={access.requests?.create && <RequestLink client={c.id} />}
+        action={
+          <div className="row actions">
+            {access.requests?.create && <RequestLink client={c.id} />}
+            {clientEditor(me.role) && <DeleteClient client={c} />}
+          </div>
+        }
       />
       <div className="inv-columns">
         <aside className="inv-side card">
@@ -1630,6 +1636,29 @@ function ClientDetails({ id }: { id: string }) {
   );
 }
 function SiteDetails({ id }: { id: string }) {
+  if (id.startsWith("ems")) return <EmsSiteDetails id={id} />;
+  return <CloudSiteDetails id={id} />;
+}
+// Школа (EMS-шлюз): объекта в каталоге облаков нет — страница строится по шлюзу из /crm/sites/live
+function EmsSiteDetails({ id }: { id: string }) {
+  const live = useList<{ ems?: { id: string; name: string; online: boolean }[] }>("/crm/sites/live", true, 60000);
+  const g = live.data?.ems?.find((x) => x.id === id);
+  if (!live.data) return <Wait query={live} />;
+  if (!g) return <div className="inv-page"><p className="muted">Объект не найден.</p></div>;
+  const s = {
+    id, name: g.name, status: g.online ? "normal" : "offline", timezone: "Asia/Bishkek", address: "",
+    provider_code: "ems", archived: false, client_id: null, client_name: null, modem_ids: [],
+  };
+  return (
+    <div className="inv-page">
+      <div className="row between">
+        <Link className="small-link" to="/">← Обзор</Link>
+      </div>
+      <StationDashboard site={s} />
+    </div>
+  );
+}
+function CloudSiteDetails({ id }: { id: string }) {
   const { me } = useSession();
   const site = useList<Site>("/crm/sites/" + encodeURIComponent(id));
   const liveSites = useList<Site[]>("/crm/sites");
@@ -2173,5 +2202,57 @@ function TariffSelect({ client, onSaved }: { client: Client; onSaved: () => void
         <option key={k} value={k}>{t.label}</option>
       ))}
     </select>
+  );
+}
+
+// Удаление клиента (красная кнопка в шапке карточки). Подтверждение обязательно: вместе с клиентом
+// удаляются его модемы, устройства и логин в кабинет; станции и заявки остаются, но отвязываются.
+function DeleteClient({ client }: { client: Client }) {
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const modems = (client.modems || []).length;
+  return (
+    <>
+      <button className="btn btn-danger" onClick={() => setOpen(true)}>
+        <Trash2 size={16} />
+        Удалить клиента
+      </button>
+      <Modal title="Удалить клиента?" open={open} onClose={() => !busy && setOpen(false)}>
+        <div className="stack">
+          <p>
+            Клиент <b>{client.name}</b> будет удалён без возможности восстановления.
+          </p>
+          <ul className="muted" style={{ margin: 0, paddingLeft: 18 }}>
+            <li>логин в личный кабинет{client.username ? " «" + client.username + "»" : ""} — удаляется;</li>
+            <li>модемы ({modems}) и устройства клиента с их показаниями — удаляются;</li>
+            <li>станции и заявки остаются, но отвязываются от клиента.</li>
+          </ul>
+          <div className="row actions" style={{ justifyContent: "flex-end" }}>
+            <button className="btn" disabled={busy} onClick={() => setOpen(false)}>Отмена</button>
+            <button
+              className="btn btn-danger"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await api("/clients/" + client.id, { method: "DELETE" });
+                  toast("Клиент удалён");
+                  await qc.invalidateQueries();
+                  navigate("/clients");
+                } catch (e) {
+                  toast(e instanceof Error ? e.message : "Не удалось удалить клиента");
+                  setBusy(false);
+                }
+              }}
+            >
+              <Trash2 size={16} />
+              {busy ? "Удаляем…" : "Удалить навсегда"}
+            </button>
+          </div>
+        </div>
+      </Modal>
+    </>
   );
 }

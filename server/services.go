@@ -33,6 +33,7 @@ type Services struct {
 	Deye        *services.DeyeService
 	ValueClouds *services.ValueCloudsService
 	ISolar      *services.ISolarService
+	WattSeek    *services.WattSeekService
 	Background  *services.BackgroundService
 	Collector   *services.VendorCollector
 	Catalog     *services.ProviderCatalog
@@ -94,6 +95,9 @@ func NewServices(e Essentials) (Services, error) {
 	// i.Solar (www.tumcapp.com): аккаунт подключается в «Интеграциях», отдельного флага в .env нет
 	iSolarSvc := services.NewISolarService(vendorRepo)
 	catalogAdapters["isolar"] = iSolarSvc
+	// WattSeek (MAXHUB): тоже подключается в «Интеграциях»
+	wattSeekSvc := services.NewWattSeekService(vendorRepo)
+	catalogAdapters["wattseek"] = wattSeekSvc
 	if EnvBool(e.Vars[ValueCloudsEnabledVar]) {
 		registry.Register(valueCloudsSvc)
 		catalogAdapters["valueclouds"] = valueCloudsSvc
@@ -135,6 +139,7 @@ func NewServices(e Essentials) (Services, error) {
 		Deye:        deyeSvc,
 		ValueClouds: valueCloudsSvc,
 		ISolar:      iSolarSvc,
+		WattSeek:    wattSeekSvc,
 		Background:  background,
 		Collector:   collector,
 		Catalog:     services.NewProviderCatalog(e.Pool, catalogAdapters),

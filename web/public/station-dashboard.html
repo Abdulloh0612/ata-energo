@@ -837,6 +837,13 @@
         .particle {
           display: none;
         }
+        /* линии потока энергии — это данные (куда идёт мощность), оставляем их движение, только медленнее */
+        .route.live {
+          animation: dash 2.6s linear infinite !important;
+        }
+        .route.live.reverse {
+          animation-direction: reverse !important;
+        }
       }
     </style>
   </head>

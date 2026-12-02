@@ -6,6 +6,7 @@ import "time"
 const VendorDeye = "deye"
 const VendorValueClouds = "valueclouds"
 const VendorISolar = "isolar" // i.Solar (www.tumcapp.com)
+const VendorWattSeek = "wattseek" // WattSeek / MAXHUB (solar-eur.maxhub.com)
 
 // Протоколы чтения данных модема (Modem.Connection["protocol"]).
 const ProtocolDeyeCloud = "deye_cloud"

@@ -74,7 +74,7 @@ func (r *VendorAccountRepo) scanVendor(row rowScanner) (types.VendorAccount, err
 	if a.Vendor == types.VendorValueClouds {
 		a.HasCredentials = a.Username != "" && a.PasswordSHA1 != ""
 	}
-	if a.Vendor == types.VendorISolar {
+	if a.Vendor == types.VendorISolar || a.Vendor == types.VendorWattSeek {
 		a.HasCredentials = a.Username != "" && a.PasswordMD5 != ""
 	}
 	return a, nil

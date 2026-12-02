@@ -96,6 +96,7 @@ const Portal = lazy(() =>
 const ServiceRecords = lazy(() => import("./service-records"));
 const Stock = lazy(() => import("./stock"));
 const EmsGateways = lazy(() => import("./ems"));
+// «Склад» (/stock) и «Архив» (/service-records) убраны из меню по просьбе заказчика (2026-12-02); страницы остались
 const nav = [
   { key: "overview", to: "/", label: "Обзор", icon: LayoutDashboard },
   { key: "clients", to: "/clients", label: "Клиенты", icon: Users },
@@ -105,9 +106,7 @@ const nav = [
   { key: "requests", to: "/requests", label: "Заявки", icon: ClipboardList },
   { key: "tasks", to: "/tasks", label: "Задачи", icon: ClipboardCheck },
   { key: "integrations", to: "/integrations", label: "Интеграции", icon: Plug },
-  { key: "stock", to: "/stock", label: "Склад", icon: Warehouse },
   { key: "ems", to: "/ems", label: "EMS-шлюзы", icon: RouterIcon },
-  { key: "service-records", to: "/service-records", label: "Архив", icon: Warehouse },
   { key: "admin", to: "/admin", label: "Администрирование", icon: ShieldCheck },
 ];
 function Palette({ close }: { close: () => void }) {

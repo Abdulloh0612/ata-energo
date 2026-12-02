@@ -43,6 +43,9 @@ type CloudSnapshot = {
   }[];
   readings: Reading[];
   warnings: string[];
+  // WattSeek / i.Solar: только живые потоки и выработка, истории по дням у этих облаков нет
+  lite?: boolean;
+  summary?: { production: number | null; consumption: number | null; daily: number | null; weather: null } | null;
 };
 type EnergyPoint = {
   timeStamp: string;
@@ -114,9 +117,12 @@ function flowValues(
       ? powers.reduce((total, p) => total! + p!, 0)
       : null;
   }
+  // Ни один объект не продаёт в сеть, а знак сети у облаков разный (Deye: покупка «−»). Берём модуль:
+  // поток всегда «Сеть → Инвертор», как в плитках «Обзора».
+  const grid = power("grid");
   return {
     pv: power("pv"),
-    grid: power("grid"),
+    grid: grid === null ? null : Math.abs(grid),
     battery: power("battery"),
     load: power("load"),
     soc: soc ?? (raw?.battery as { soc?: number } | undefined)?.soc ?? null,
@@ -349,6 +355,9 @@ async function localPowerProfile(
     };
   }).sort((a, b) => a.minute - b.minute);
 }
+// Версия страницы дашборда станции в адресе фрейма: меняется при правках public/station-dashboard.html,
+// чтобы браузер не показывал старую копию из кэша (Ctrl+F5 содержимое фрейма не обновляет).
+const STATION_PAGE_VERSION = "20261201-grid";
 export function StationDashboard({ site }: { site: Station }) {
   const [params, setParams] = useSearchParams();
   const inverter = params.get("inverter");
@@ -381,8 +390,9 @@ function StationOverview({ site }: { site: Station }) {
   const cache = useQueryClient();
   const theme = usePrefs((p) => p.theme);
   const cloud =
-    ["deye", "valueclouds"].includes(site.provider_code) &&
-    site.id.startsWith("s");
+    (["deye", "valueclouds", "wattseek", "isolar"].includes(site.provider_code) &&
+      site.id.startsWith("s")) ||
+    (site.provider_code === "ems" && site.id.startsWith("ems"));
   const localDevices = useLiveDevices();
   const attached = useMemo(
     () =>
@@ -405,7 +415,8 @@ function StationOverview({ site }: { site: Station }) {
     (site.provider_code === "valueclouds"
       ? "/crm/valueclouds/sites/"
       : "/crm/sites/") + encodeURIComponent(site.id);
-  const snapshot = useList<CloudSnapshot>(path + "/telemetry", cloud, 180000);
+  // школа (EMS) опрашивается сервером раз в минуту — обновляем чаще облаков
+  const snapshot = useList<CloudSnapshot>(path + "/telemetry", cloud, site.provider_code === "ems" ? 30000 : 180000);
   const snapshotRef = useRef(snapshot.data);
   snapshotRef.current = snapshot.data;
   const post = useCallback((data: Record<string, unknown>) => {
@@ -479,8 +490,11 @@ function StationOverview({ site }: { site: Station }) {
     const timer = window.setInterval(() => post({ type: "reload" }), 180000);
     return () => window.clearInterval(timer);
   }, [ready, cloud, post]);
+  const lite = ["wattseek", "isolar", "ems"].includes(site.provider_code);
   const getHistory = useCallback(
     (period: Period) => {
+      // у WattSeek / i.Solar истории нет — пустые графики («Нет данных») вместо ошибки
+      if (lite) return Promise.resolve({ stationDataItems: [] } as unknown as History);
       const query = new URLSearchParams({
         mode: period.mode,
         date: period.date,
@@ -492,7 +506,7 @@ function StationOverview({ site }: { site: Station }) {
         staleTime: 180000,
       });
     },
-    [cache, path],
+    [cache, path, lite],
   );
   useEffect(() => {
     if (!ready || !cloud || !snapshot.data) return;
@@ -570,6 +584,10 @@ function StationOverview({ site }: { site: Station }) {
   useEffect(() => {
     let active = true;
     async function summary() {
+      if (snapshotRef.current?.lite) {
+        if (snapshotRef.current.summary) post({ type: "summary", value: snapshotRef.current.summary });
+        return;
+      }
       try {
         const total = await getHistory({ mode: "T", date: "" });
         const today = dateInZone(new Date(), site.timezone);
@@ -684,6 +702,11 @@ function StationOverview({ site }: { site: Station }) {
           }
           if (message.tab === "alerts") {
             try {
+              if (lite) {
+                // у WattSeek / i.Solar / школы журнала оповещений через этот API нет (аварии школы — в «EMS-шлюзах»)
+                if (active) post({ type: "alerts", value: [] });
+                break;
+              }
               if (!cloud) {
                 const alerts =
                   await api<
@@ -806,13 +829,14 @@ function StationOverview({ site }: { site: Station }) {
     site.id,
     site.timezone,
     cloud,
+    lite,
     site.client_id,
   ]);
   return (
     <>
     <iframe
       ref={frame}
-      src="/station-dashboard.html?source=crm"
+      src={"/station-dashboard.html?source=crm&v=" + STATION_PAGE_VERSION}
       title={"Мониторинг станции · " + site.name}
       onLoad={() => setReady(true)}
       style={{

@@ -135,7 +135,7 @@ export function SiteTiles({ sites: cloudSites }: { sites: Site[] }) {
       a.name.localeCompare(b.name, "ru"),
   );
   const shown = count ? sorted.slice(0, count) : sorted;
-  const cols = Math.max(1, Math.min(shown.length || 1, 6));
+  const cols = Math.max(1, Math.min(shown.length || 1, 3));
 
   function pick(v: number) {
     setCount(v);
@@ -168,26 +168,29 @@ export function SiteTiles({ sites: cloudSites }: { sites: Site[] }) {
         <div className="tiles-grid" style={{ "--cols": cols } as React.CSSProperties}>
           {shown.map((s) => {
             const x = byId.get(s.id);
-            const bat = x?.battery_w;
+            const on = online(s);
+            const total = totals.data?.per_site?.[s.id];
             return (
-              <Link key={s.id} to={s.provider_code === "ems" ? "/ems" : "/sites/" + encodeURIComponent(s.id)} className={"tile" + (online(s) ? "" : " off")}>
+              <Link key={s.id} to={"/sites/" + encodeURIComponent(s.id)} className={"tile" + (on ? "" : " off")}>
                 <div className="tile-head">
-                  <i className={"tile-dot " + (online(s) ? "on" : "")} />
                   <strong title={s.name}>{s.name}</strong>
-                  {totals.data?.per_site?.[s.id] != null && (
-                    <span className="tile-total" title="Выработка солнца за всё время">{energyShort(totals.data.per_site[s.id])}</span>
-                  )}
+                  <span className={"tile-state " + (x?.error ? "err" : on ? "on" : "off")}>{x?.error ? "ошибка" : on ? "в сети" : "нет связи"}</span>
                 </div>
-                <MiniFlow live={x} on={online(s)} />
-                {x?.soc != null && (
-                  <small className="tile-soc">
-                    SOC {Math.round(x.soc)} %{bat != null && Math.abs(bat) >= 50 ? (bat > 0 ? " · заряд" : " · разряд") : ""}
-                  </small>
-                )}
-                <small className="tile-foot">
-                  {s.provider_name || s.provider_code} ·{" "}
-                  {x?.error ? <span className="danger">{x.error}</span> : x?.updated_at ? relative(isoTime(x.updated_at)) : online(s) ? "ждём данные" : "без связи"}
-                </small>
+                <div className="tile-body">
+                  <SocRing soc={x?.soc ?? null} battery={on ? (x?.battery_w ?? null) : null} offline={!on} />
+                  <div className="tile-metrics">
+                    <Metric icon={Sun} label="Солнце" w={on ? x?.pv_w : null} cls="pv" />
+                    <Metric icon={Zap} label="Сеть" w={on && x?.grid_w != null ? Math.abs(x.grid_w) : null} cls="grid" />
+                    <Metric icon={Home} label="Дом" w={on ? x?.load_w : null} cls="load" />
+                  </div>
+                </div>
+                <div className="tile-foot">
+                  <span>
+                    {s.provider_name || s.provider_code} ·{" "}
+                    {x?.error ? <span className="danger">{x.error}</span> : x?.updated_at ? relative(isoTime(x.updated_at)) : on ? "ждём данные" : "без связи"}
+                  </span>
+                  {total != null && <span className="tile-total" title="Выработка солнца за всё время">всего {energyShort(total)}</span>}
+                </div>
               </Link>
             );
           })}
@@ -195,6 +198,38 @@ export function SiteTiles({ sites: cloudSites }: { sites: Site[] }) {
       )}
       {live.isPending && sites.length > 0 && !live.data && <Loading />}
     </section>
+  );
+}
+
+// Кольцо заряда батареи: процент в центре, под ним — что батарея делает сейчас.
+function SocRing({ soc, battery, offline }: { soc: number | null; battery: number | null; offline?: boolean }) {
+  const r = 32;
+  const len = 2 * Math.PI * r;
+  const p = soc == null ? 0 : Math.max(0, Math.min(100, soc));
+  const mode = offline ? "stale" : battery == null || Math.abs(battery) < 50 ? "idle" : battery > 0 ? "charge" : "discharge";
+  const text = offline ? "нет связи" : soc == null ? "нет данных" : { idle: "покой", charge: "заряд", discharge: "разряд", stale: "" }[mode];
+  return (
+    <svg className={"soc-ring " + mode} viewBox="0 0 80 80" role="img" aria-label={soc == null ? "Батарея: нет данных" : `Батарея ${Math.round(p)} %, ${text}`}>
+      <circle cx="40" cy="40" r={r} className="soc-track" />
+      {soc != null && <circle cx="40" cy="40" r={r} className="soc-fill" strokeDasharray={`${(len * p) / 100} ${len}`} transform="rotate(-90 40 40)" />}
+      <text x="40" y="40" className="soc-pct">{soc == null ? "—" : Math.round(p) + "%"}</text>
+      <text x="40" y="55" className="soc-mode">{text}</text>
+    </svg>
+  );
+}
+
+function Metric({ icon: Icon, label, w, cls }: { icon: typeof Sun; label: string; w: number | null | undefined; cls: string }) {
+  const active = w != null && Math.abs(w) >= 50;
+  return (
+    <div className={"tile-metric " + cls + (active ? " on" : "")}>
+      <small>
+        <Icon size={14} aria-hidden="true" /> {label}
+      </small>
+      <b>
+        {kw(w)}
+        {w != null && <span> кВт</span>}
+      </b>
+    </div>
   );
 }
 

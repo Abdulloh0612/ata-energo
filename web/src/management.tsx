@@ -124,7 +124,7 @@ export function Integrations() {
   const ac = useList<Account[]>("/crm/integrations/accounts", admin),
     agents = useList<Agent[]>("/agents");
   const [agent, setAgent] = useState<Agent | null>(null),
-    [add, setAdd] = useState<"deye" | "valueclouds" | "isolar" | null>(null);
+    [add, setAdd] = useState<"deye" | "valueclouds" | "isolar" | "wattseek" | null>(null);
   const [showSecrets, setShowSecrets] = useState(false);
   const [editing, setEditing] = useState<Account | null>(null);
   const sync = useMutation({
@@ -157,6 +157,13 @@ export function Integrations() {
       toast("Аккаунт сохранён");
       if (add === "valueclouds") sync.mutate(account.id);
       // i.Solar: сначала проверяем вход (облако может требовать подпись запросов), затем каталог
+      if (add === "wattseek")
+        void api<{ ok: boolean; plants: number }>("/wattseek/accounts/" + account.id + "/test", { method: "POST" })
+          .then((r) => {
+            toast("WattSeek: вход выполнен, станций: " + r.plants);
+            sync.mutate(account.id);
+          })
+          .catch((e) => toast(e instanceof Error ? e.message : "WattSeek не пустил"));
       if (add === "isolar")
         void api<{ ok: boolean; devices: number }>("/isolar/accounts/" + account.id + "/test", { method: "POST" })
           .then((r) => {
@@ -175,7 +182,7 @@ export function Integrations() {
         action={
           admin && (
             <div className="row actions">
-              {(["deye", "valueclouds", "isolar"] as const).map((provider) => (
+              {(["deye", "valueclouds", "isolar", "wattseek"] as const).map((provider) => (
                 <button
                   key={provider}
                   className="btn primary"
@@ -187,7 +194,7 @@ export function Integrations() {
                   }}
                 >
                   <Plus size={16} />
-                  Подключить {provider === "deye" ? "Deye" : provider === "isolar" ? "i.Solar" : "ValueClouds"}
+                  Подключить {provider === "deye" ? "Deye" : provider === "isolar" ? "i.Solar" : provider === "wattseek" ? "WattSeek" : "ValueClouds"}
                 </button>
               ))}
             </div>
@@ -258,14 +265,14 @@ export function Integrations() {
                     </small>
                   )}
                 </div>
-                {(a.provider_code === "valueclouds" || a.provider_code === "isolar") && (
+                {(a.provider_code === "valueclouds" || a.provider_code === "isolar" || a.provider_code === "wattseek") && (
                   <button
                     className="btn"
                     onClick={() => {
                       save.reset();
                       setEditing(a);
                       setShowSecrets(false);
-                      setAdd(a.provider_code as "valueclouds" | "isolar");
+                      setAdd(a.provider_code as "valueclouds" | "isolar" | "wattseek");
                     }}
                   >
                     Изменить
@@ -323,7 +330,7 @@ export function Integrations() {
       <Modal
         title={
           (editing ? "Изменить аккаунт " : "Подключить ") +
-          (add === "valueclouds" ? "ValueClouds" : add === "isolar" ? "i.Solar" : "Deye Cloud")
+          (add === "valueclouds" ? "ValueClouds" : add === "isolar" ? "i.Solar" : add === "wattseek" ? "WattSeek" : "Deye Cloud")
         }
         open={!!add}
         onClose={() => {
@@ -348,6 +355,12 @@ export function Integrations() {
                 ["name", "Название", "text"],
                 ["username", "Логин ValueClouds", "text"],
                 ["password", "Пароль ValueClouds", "password"],
+              ]
+            : add === "wattseek"
+            ? [
+                ["name", "Название", "text"],
+                ["username", "Логин WattSeek (телефон или почта)", "text"],
+                ["password", "Пароль WattSeek", "password"],
               ]
             : add === "isolar"
             ? [

@@ -21,6 +21,12 @@ import (
 // @Success 200 {object} map[string]interface{}
 // @Router /crm/sites/{id}/telemetry [get]
 func siteTelemetry(c *fiber.Ctx, pool *pgxpool.Pool, service *services.DeyeService) error {
+	if handled, err := liteCloudTelemetry(c, pool); handled {
+		if err != nil {
+			return fail(c, err)
+		}
+		return nil
+	}
 	client, stationID, _, err := cloudStationTarget(c, pool, service)
 	if err != nil {
 		return fail(c, err)

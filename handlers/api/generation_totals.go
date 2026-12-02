@@ -110,7 +110,7 @@ func registerGenerationTotals(router fiber.Router, pool *pgxpool.Pool, dy *servi
 func collectGenerationTotals(ctx context.Context, pool *pgxpool.Pool, dy *services.DeyeService, vc *services.ValueCloudsService) (*generationTotals, error) {
 	rows, err := pool.Query(ctx, `SELECT 's'||s.id::text,coalesce(nullif(s.name,''),'s'||s.id::text),s.provider_code,s.credential_id,s.external_id
 		FROM provider_sites s JOIN vendor_accounts a ON a.id=s.credential_id JOIN providers p ON p.code=s.provider_code
-		WHERE NOT s.archived AND a.is_active AND p.enabled AND s.provider_code IN ('deye','valueclouds','isolar') ORDER BY s.id`)
+		WHERE NOT s.archived AND a.is_active AND p.enabled AND s.provider_code IN ('deye','valueclouds','isolar','wattseek') ORDER BY s.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +142,7 @@ func collectGenerationTotals(ctx context.Context, pool *pgxpool.Pool, dy *servic
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, 4)
 	for i, t := range targets {
-		if t.provider == "isolar" {
+		if t.provider == "isolar" || t.provider == "wattseek" {
 			continue // считается отдельно ниже: облако отдаёт только «сегодня» и «всего»
 		}
 		wg.Add(1)
@@ -165,6 +165,17 @@ func collectGenerationTotals(ctx context.Context, pool *pgxpool.Pool, dy *servic
 	weekStart := startOfWeek(now)
 	month, year := now.Format("2006-01"), now.Format("2006")
 	for i, r := range results {
+		if targets[i].provider == "wattseek" {
+			t := targets[i]
+			p, err := wattSeekEnergy(ctx, pool, t.id, t.account, t.external, now)
+			if err != nil {
+				log.Printf("generation totals: %s (wattseek): %v", t.id, err)
+				out.Failed = append(out.Failed, t.name)
+				continue
+			}
+			out.add(t.id, p)
+			continue
+		}
 		if targets[i].provider == "isolar" {
 			t := targets[i]
 			today, week, month, year, total, err := iSolarEnergy(ctx, pool, t.id, t.account, t.external, now)

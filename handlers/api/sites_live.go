@@ -88,7 +88,7 @@ func cachedSitesLive(pool *pgxpool.Pool, dy *services.DeyeService, vc *services.
 func collectSitesLive(ctx context.Context, pool *pgxpool.Pool, dy *services.DeyeService, vc *services.ValueCloudsService) ([]siteLive, error) {
 	rows, err := pool.Query(ctx, `SELECT 's'||s.id::text,s.provider_code,s.credential_id,s.external_id
 		FROM provider_sites s JOIN vendor_accounts a ON a.id=s.credential_id JOIN providers p ON p.code=s.provider_code
-		WHERE NOT s.archived AND a.is_active AND p.enabled AND s.provider_code IN ('deye','valueclouds','isolar') ORDER BY s.id`)
+		WHERE NOT s.archived AND a.is_active AND p.enabled AND s.provider_code IN ('deye','valueclouds','isolar','wattseek') ORDER BY s.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -126,6 +126,14 @@ func collectSitesLive(ctx context.Context, pool *pgxpool.Pool, dy *services.Deye
 				payload, item.UpdatedAt, item.Error = deyeLive(ctx, dy, t.account, t.external)
 			case "valueclouds":
 				payload, item.UpdatedAt, item.Error = valueCloudsLive(ctx, vc, t.account, t.external)
+			case "wattseek":
+				live, err := wattSeekLive(ctx, t.account, t.external)
+				if err != nil {
+					item.Error = "WattSeek не ответил"
+				} else {
+					live.ID = t.id
+					item = live
+				}
 			case "isolar":
 				live, err := iSolarLive(ctx, t.account, t.external)
 				if err != nil {
