@@ -441,7 +441,7 @@ function StationOverview({ site, live }: { site: Station; live?: Live }) {
       warning: localDevices.error?.message,
       initialTab: new URLSearchParams(window.location.search).get("tab"),
       palette: dashboardPalette(),
-      theme: theme === "night" || theme === "aurora" ? "dark" : "light",
+      theme: theme === "night" || theme === "obsidian" || theme === "aurora" ? "dark" : "light",
       today: dateInZone(new Date(), site.timezone),
       station: {
         ...site,
@@ -546,7 +546,7 @@ function StationOverview({ site, live }: { site: Station; live?: Live }) {
       pending: !data && !snapshot.error,
       warning: data?.warnings.join(". ") || snapshot.error?.message,
       palette,
-      theme: theme === "night" || theme === "aurora" ? "dark" : "light",
+      theme: theme === "night" || theme === "obsidian" || theme === "aurora" ? "dark" : "light",
       today: dateInZone(new Date(), site.timezone),
       station: {
         ...site,
