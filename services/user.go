@@ -64,8 +64,8 @@ func (s *UserService) apply(ctx context.Context, u *types.User, w types.UserWrit
 		errs["username"] = []string{"Обязательное поле."}
 	}
 	if w.Password != nil && *w.Password != "" {
-		if len([]rune(*w.Password)) < 6 {
-			errs["password"] = []string{"Убедитесь, что это значение содержит не менее 6 символов."}
+		if len(*w.Password) > bcryptPasswordMaxBytes {
+			errs["password"] = []string{"Пароль должен занимать не более 72 байт."}
 		} else {
 			hash, err := HashPassword(*w.Password)
 			if err != nil {
@@ -74,7 +74,7 @@ func (s *UserService) apply(ctx context.Context, u *types.User, w types.UserWrit
 			u.PasswordHash = hash
 		}
 	} else if creating {
-		errs["password"] = []string{"Укажите пароль (минимум 6 символов)."}
+		errs["password"] = []string{"Укажите пароль."}
 	}
 	if w.Role != nil {
 		exists, err := s.roleExists(ctx, *w.Role)

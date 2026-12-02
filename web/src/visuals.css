@@ -76,6 +76,7 @@
   height: clamp(12rem, 22vw, 17.5rem);
   width: 100%;
   min-width: 0;
+  overflow: clip;
 }
 .ata-chart-plot .recharts-cartesian-axis-tick text {
   fill: var(--text-muted);

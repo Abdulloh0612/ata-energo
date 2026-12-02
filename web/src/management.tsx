@@ -1,5 +1,6 @@
 import { validateForm } from "./form";
-import { useEffect, useState } from "react";
+import { RoleEditor, type Role } from "./role-editor";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
@@ -8,9 +9,8 @@ import {
   RadioTower,
   UserPlus,
   Plus,
-  LockKeyhole,
 } from "lucide-react";
-import { api, cache, toast, useList, useSession, type Grant } from "./core";
+import { api, cache, toast, useList, useSession } from "./core";
 import {
   PageHead,
   CardHead,
@@ -118,13 +118,29 @@ function AgentLog({ agent }: { agent: Agent }) {
     </div>
   );
 }
+type CloudProvider = "deye" | "valueclouds" | "isolar";
+
+function ProviderConnect({ code, name, onConnect }: {
+  code: CloudProvider;
+  name: string;
+  onConnect: (code: CloudProvider) => void;
+}) {
+  return (
+    <div className="provider-connect">
+      <button type="button" className="btn" aria-label={"Подключить " + name} onClick={() => onConnect(code)}>
+        <Plus size={16} aria-hidden="true" /> Подключить аккаунт
+      </button>
+    </div>
+  );
+}
+
 export function Integrations() {
   const admin = useSession().me.role === "admin",
     providers = useList<Provider[]>("/crm/providers");
   const ac = useList<Account[]>("/crm/integrations/accounts", admin),
     agents = useList<Agent[]>("/agents");
   const [agent, setAgent] = useState<Agent | null>(null),
-    [add, setAdd] = useState<"deye" | "valueclouds" | "isolar" | null>(null);
+    [add, setAdd] = useState<CloudProvider | null>(null);
   const [showSecrets, setShowSecrets] = useState(false);
   const [editing, setEditing] = useState<Account | null>(null);
   const sync = useMutation({
@@ -172,27 +188,6 @@ export function Integrations() {
       <PageHead
         title="Интеграции"
         subtitle="Источники данных и связь с оборудованием"
-        action={
-          admin && (
-            <div className="row actions">
-              {(["deye", "valueclouds", "isolar"] as const).map((provider) => (
-                <button
-                  key={provider}
-                  className="btn primary"
-                  onClick={() => {
-                    save.reset();
-                    setEditing(null);
-                    setShowSecrets(false);
-                    setAdd(provider);
-                  }}
-                >
-                  <Plus size={16} />
-                  Подключить {provider === "deye" ? "Deye" : provider === "isolar" ? "i.Solar" : "ValueClouds"}
-                </button>
-              ))}
-            </div>
-          )
-        }
       />
       <div className="provider-grid">
         {providers.isError ? (
@@ -227,6 +222,18 @@ export function Integrations() {
                   Устройства · {p.devices_count}
                 </Link>
               </div>
+              {admin && (p.code === "deye" || p.code === "valueclouds" || p.code === "isolar") && (
+                <ProviderConnect
+                  code={p.code}
+                  name={p.code === "deye" ? "Deye Cloud" : p.name}
+                  onConnect={(code) => {
+                    save.reset();
+                    setEditing(null);
+                    setShowSecrets(false);
+                    setAdd(code);
+                  }}
+                />
+              )}
             </section>
           ))
         )}
@@ -406,12 +413,6 @@ export function Integrations() {
     </>
   );
 }
-interface Role {
-  code: string;
-  name: string;
-  system: boolean;
-  grants: Record<"requests" | "tasks", Grant>;
-}
 interface Employee {
   id: number;
   username: string;
@@ -422,200 +423,11 @@ interface Employee {
   position: string;
   is_active: boolean;
 }
-const rights: Record<keyof Grant, string> = {
-  view: "Просмотр",
-  create: "Создание",
-  edit: "Изменение",
-  assign: "Назначение",
-  delete: "Удаление",
-  own: "Только свои",
-};
-const blankGrant = (): Grant => ({
-  view: false,
-  create: false,
-  edit: false,
-  assign: false,
-  delete: false,
-  own: false,
-});
-function RoleMatrix({ roles }: { roles: Role[] }) {
-  const [draft, setDraft] = useState(roles),
-    [newRole, setNewRole] = useState(false),
-    [dirty, setDirty] = useState("");
-  useEffect(() => {
-    if (!dirty) setDraft(roles);
-  }, [roles, dirty]);
-  const save = useMutation({
-    mutationFn: ({ role, create }: { role: Role; create: boolean }) =>
-      api("/crm/roles" + (create ? "" : "/" + role.code), {
-        method: create ? "POST" : "PUT",
-        body: JSON.stringify(role),
-      }),
-    onSuccess: () => {
-      setDirty("");
-      setNewRole(false);
-      void cache.invalidateQueries({ queryKey: ["/crm/roles"] });
-      void cache.invalidateQueries({ queryKey: ["/crm/access"] });
-      toast("Роль сохранена");
-    },
-  });
-  const [kind, setKind] = useState<"requests" | "tasks">("requests");
-  function toggle(r: Role, k: keyof Grant) {
-    const g = { ...r.grants[kind], [k]: !r.grants[kind][k] };
-    if (k === "view" && !g.view) Object.assign(g, blankGrant());
-    if (k !== "view" && g[k]) g.view = true;
-    if (g.assign && !g.edit && !g.create) {
-      if (k === "assign") g.edit = true;
-      else g.assign = false;
-    }
-    setDirty(r.code);
-    setDraft(
-      draft.map((x) =>
-        x.code === r.code ? { ...r, grants: { ...r.grants, [kind]: g } } : x,
-      ),
-    );
-  }
-  return (
-    <section className="card">
-      <div className="cardhead">
-        <h2>Матрица прав</h2>
-        <button
-          className="btn"
-          onClick={() => {
-            save.reset();
-            setNewRole(true);
-          }}
-        >
-          <Plus size={15} />
-          Новая роль
-        </button>
-      </div>
-      <div className="toolbar">
-        <select
-          value={kind}
-          onChange={(e) => setKind(e.target.value as typeof kind)}
-          aria-label="Раздел матрицы"
-        >
-          <option value="requests">Заявки</option>
-          <option value="tasks">Задачи</option>
-        </select>
-        {dirty && (
-          <>
-            <button
-              className="btn primary"
-              disabled={save.isPending}
-              onClick={() =>
-                save.mutate({
-                  role: draft.find((r) => r.code === dirty)!,
-                  create: false,
-                })
-              }
-            >
-              Сохранить
-            </button>
-            <button
-              className="btn"
-              onClick={() => {
-                setDraft(roles);
-                setDirty("");
-              }}
-            >
-              Отменить
-            </button>
-          </>
-        )}
-      </div>
-      <div className="scroll-table">
-        <table className="rights-table">
-          <thead>
-            <tr>
-              <th>Операция</th>
-              {draft.map((r) => (
-                <th key={r.code}>
-                  {r.name}{" "}
-                  {r.system && (
-                    <LockKeyhole size={12} aria-label="Встроенная роль" />
-                  )}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {(Object.keys(rights) as (keyof Grant)[]).map((k) => (
-              <tr key={k}>
-                <td>{rights[k]}</td>
-                {draft.map((r) => (
-                  <td key={r.code}>
-                    <input
-                      type="checkbox"
-                      aria-label={r.name + " · " + rights[k]}
-                      checked={!!r.grants[kind]?.[k]}
-                      disabled={
-                        r.system ||
-                        save.isPending ||
-                        (!!dirty && dirty !== r.code)
-                      }
-                      onChange={() => toggle(r, k)}
-                    />
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {save.isError && <Failure message={save.error.message} />}
-      <Modal
-        title="Новая CRM-роль"
-        open={newRole}
-        onClose={() => {
-          if (!save.isPending) setNewRole(false);
-        }}
-      >
-        <form
-          noValidate
-          onSubmitCapture={validateForm}
-          className="stack"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const f = new FormData(e.currentTarget);
-            save.mutate({
-              role: {
-                code: "crm_" + f.get("code"),
-                name: String(f.get("name")),
-                system: false,
-                grants: { tasks: blankGrant(), requests: blankGrant() },
-              },
-              create: true,
-            });
-          }}
-        >
-          <label>
-            Название
-            <input name="name" maxLength={80} required />
-          </label>
-          <label>
-            Код после crm_
-            <input
-              name="code"
-              required
-              pattern="[a-z][a-z0-9_]{1,15}"
-              placeholder="service"
-            />
-          </label>
-          {save.isError && <Failure message={save.error.message} />}
-          <button disabled={save.isPending} className="btn primary">
-            Создать роль
-          </button>
-        </form>
-      </Modal>
-    </section>
-  );
-}
 export function Admin() {
   const admin = useSession().me.role === "admin",
     list = useList<Employee[]>("/users?staff=1"),
     roles = useList<Role[]>("/crm/roles", admin);
+  const [tab, setTab] = useState<"staff" | "roles">("staff");
   const [member, setMember] = useState<Employee | "new" | null>(null);
   const save = useMutation({
     mutationFn: async (f: FormData) => {
@@ -643,7 +455,7 @@ export function Admin() {
         title="Администрирование"
         subtitle="Сотрудники и права доступа"
         action={
-          admin && (
+          admin && tab === "staff" && (
             <button
               className="btn primary"
               onClick={() => {
@@ -657,6 +469,13 @@ export function Admin() {
           )
         }
       />
+      {admin && (
+        <nav aria-label="Разделы администрирования" className="admin-tabs">
+          <button aria-pressed={tab === "staff"} onClick={() => setTab("staff")}>Сотрудники</button>
+          <button aria-pressed={tab === "roles"} onClick={() => setTab("roles")}>Роли и права</button>
+        </nav>
+      )}
+      {tab === "staff" && (
       <section className="card">
         <CardHead title="Сотрудники" />
         {list.isPending ? (
@@ -683,7 +502,7 @@ export function Admin() {
                         u.username}
                     </td>
                     <td data-label="Логин">{u.username}</td>
-                    <td data-label="Роль">{u.role_display}</td>
+                    <td data-label="Роль">{roles.data?.find((role) => role.code === u.role)?.name ?? u.role_display}</td>
                     <td data-label="Доступ">
                       {u.is_active ? "Активен" : "Отключён"}
                     </td>
@@ -707,13 +526,14 @@ export function Admin() {
           </div>
         )}
       </section>
-      {admin &&
+      )}
+      {admin && tab === "roles" &&
         (roles.isPending ? (
           <Loading />
         ) : roles.isError ? (
           <Failure retry={roles.refetch} />
         ) : (
-          <RoleMatrix roles={roles.data ?? []} />
+          <RoleEditor roles={roles.data ?? []} />
         ))}
       <Modal
         title={member === "new" ? "Новый сотрудник" : "Изменить сотрудника"}

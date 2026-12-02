@@ -1,8 +1,9 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { BatteryCharging, Cpu, Home, Sun, Zap } from "lucide-react";
-import { relative, useList, type Site } from "./core";
-import { Empty, Loading } from "./ui";
+import { BatteryCharging, ChevronLeft, ChevronRight, Cpu, House, Sun, Zap } from "lucide-react";
+import { api, relative, useList, type Site } from "./core";
+import { Empty } from "./ui";
 import "./site-tiles.css";
 
 export type Live = {
@@ -16,23 +17,13 @@ export type Live = {
   error?: string;
 };
 
-const COUNTS = [3, 4, 5, 6, 8, 10, 12, 0] as const; // 0 — все
-const KEY = "ata.dashboard.siteTiles";
+const SITE_PAGE_SIZE = 6;
 
-function savedCount(): number {
-  try {
-    const v = Number(localStorage.getItem(KEY));
-    return COUNTS.includes(v as (typeof COUNTS)[number]) ? v : 6;
-  } catch {
-    return 6;
-  }
-}
-const kw = (w: number | null | undefined) =>
+export const sitePower = (w: number | null | undefined) =>
   w == null ? "—" : (Math.round(Math.abs(w) / 100) / 10).toLocaleString("ru-RU", { minimumFractionDigits: 1 });
-const online = (s: Site) => ["normal", "online"].includes(s.status);
+const online = (s: Site) => ["normal", "online", "warning"].includes(s.status);
 
-// Мини-схема потоков как на странице объекта: линия идёт от узла к инвертору (pv, grid)
-// или от инвертора к узлу (battery, load); при отрицательной мощности поток бежит в обратную сторону.
+// Мини-схема потоков как на странице объекта.
 const PATHS: Record<string, string> = {
   pv: "M14 16 H30 Q36 16 36 22 V27 Q36 31 42 31 H44",
   grid: "M86 16 H70 Q64 16 64 22 V27 Q64 31 58 31 H56",
@@ -40,10 +31,10 @@ const PATHS: Record<string, string> = {
   load: "M56 35 H58 Q64 35 64 39 V44 Q64 48 70 48 H86",
 };
 const NODES = [
-  { key: "pv", field: "pv_w", icon: Sun, cls: "pv" },
-  { key: "grid", field: "grid_w", icon: Zap, cls: "grid" },
-  { key: "battery", field: "battery_w", icon: BatteryCharging, cls: "battery" },
-  { key: "load", field: "load_w", icon: Home, cls: "load" },
+  { key: "pv", label: "Солнце", field: "pv_w", icon: Sun, cls: "pv" },
+  { key: "grid", label: "Сеть", field: "grid_w", icon: Zap, cls: "grid" },
+  { key: "battery", label: "Батарея", field: "battery_w", icon: BatteryCharging, cls: "battery" },
+  { key: "load", label: "Нагрузка", field: "load_w", icon: House, cls: "load" },
 ] as const;
 
 export function MiniFlow({ live, on }: { live?: Live; on: boolean }) {
@@ -51,29 +42,23 @@ export function MiniFlow({ live, on }: { live?: Live; on: boolean }) {
     <div className="mf" aria-label="Потоки энергии">
       <svg viewBox="0 0 100 64" preserveAspectRatio="none" aria-hidden="true">
         {NODES.map((n) => {
-          const raw = live ? live[n.field] : null;
-          // Сеть: облака присылают знак по-разному (у части станций Deye «минус» = покупка).
-          // Продажи в сеть ни на одной станции нет, поэтому поток сети всегда от сети к инвертору.
-          const v = n.key === "grid" && raw != null ? Math.abs(raw) : raw;
+          const v = live?.[n.field];
           const active = on && v != null && Math.abs(v) >= 50;
           return (
-            <g key={n.key}>
-              <path d={PATHS[n.key]} className={"mf-route" + (active ? " active " + n.cls : "") + (active && v! < 0 ? " reverse" : "")} />
-              {active && (
-                <circle r="1.3" className={"mf-dot " + n.cls}>
-                  <animateMotion path={PATHS[n.key]} dur="2.4s" repeatCount="indefinite" calcMode="linear" keyTimes="0;1" keyPoints={v! < 0 ? "1;0" : "0;1"} />
-                </circle>
-              )}
-            </g>
+            <path
+              key={n.key}
+              d={PATHS[n.key]}
+              className={"mf-route" + (active ? " active " + n.cls + (v < 0 ? " reverse" : "") : "")}
+            />
           );
         })}
       </svg>
       {NODES.map((n) => {
         const v = live ? live[n.field] : null;
         return (
-          <span key={n.key} className={"mf-node mf-" + n.key + (on && v != null && Math.abs(v) >= 50 ? " on" : "")}>
+          <span key={n.key} title={n.label + " · кВт"} className={"mf-node mf-" + n.key + (on && v != null && Math.abs(v) >= 50 ? " on" : "")}>
             <i><n.icon size={14} /></i>
-            <b>{kw(v)}</b>
+            <b><span className="sr-only">{n.label}, кВт: </span>{sitePower(v)}</b>
           </span>
         );
       })}
@@ -110,12 +95,28 @@ function emsToLive(g: EmsLive): Live {
 }
 
 // Плитки объектов на «Обзоре»: текущая генерация, нагрузка, батарея. Данные — /crm/sites/live (кэш сервера 1 мин).
-export function SiteTiles({ sites: cloudSites }: { sites: Site[] }) {
-  const [count, setCount] = useState(savedCount);
-  const live = useList<{ fetched_at: string; items: Live[]; ems?: EmsLive[] }>("/crm/sites/live", true, 60000);
-  // выработка солнца за всё время по объектам (кэш сервера 10 мин)
-  const totals = useList<{ per_site?: Record<string, number> }>("/crm/generation/totals", true, 600000);
-  // EMS-шлюзы (школа) — отдельные плитки: данные шлюз отдаёт раз в минуту через туннель, без логинов
+export const sitesLivePath = "/crm/sites/live";
+export type SitesLive = { fetched_at: string; items: Live[]; ems?: EmsLive[] };
+
+export function useSiteMetrics(enabled = true) {
+  const live = useQuery<SitesLive>({
+    queryKey: [sitesLivePath],
+    queryFn: ({ signal }) => api<SitesLive>(sitesLivePath, { signal }),
+    enabled,
+    staleTime: 60000,
+    refetchOnWindowFocus: false,
+    refetchInterval: ({ state }) => {
+      const fetched = Date.parse(state.data?.fetched_at ?? "");
+      return Number.isFinite(fetched) ? Math.max(5000, 60000 - (Date.now() - fetched)) : 60000;
+    },
+  });
+  const totals = useList<{ per_site?: Record<string, number> }>("/crm/generation/totals", enabled, 600000);
+  return { live, totals: totals.data?.per_site };
+}
+
+export function SiteTiles({ sites: cloudSites, loading = false }: { sites: Site[]; loading?: boolean }) {
+  const [requestedPage, setPage] = useState(0);
+  const { live, totals } = useSiteMetrics();
   const ems = live.data?.ems ?? [];
   const sites: Site[] = [
     ...cloudSites,
@@ -128,74 +129,108 @@ export function SiteTiles({ sites: cloudSites }: { sites: Site[] }) {
   const byId = new Map([...(live.data?.items ?? []).map((x) => [x.id, x] as const), ...ems.map((g) => [g.id, emsToLive(g)] as const)]);
   const sorted = [...sites].sort(
     (a, b) =>
-      // свои объекты с EMS (школа) — всегда первыми, чтобы не пропадали при выборе «Показывать N»
+      // свои объекты с EMS (школа) — всегда первыми, чтобы они были видны на первой странице
       Number(b.provider_code === "ems") - Number(a.provider_code === "ems") ||
       Number(online(b)) - Number(online(a)) ||
       (byId.get(b.id)?.pv_w ?? -1) - (byId.get(a.id)?.pv_w ?? -1) ||
       a.name.localeCompare(b.name, "ru"),
   );
-  const shown = count ? sorted.slice(0, count) : sorted;
-  const cols = Math.max(1, Math.min(shown.length || 1, 6));
-
-  function pick(v: number) {
-    setCount(v);
-    try {
-      localStorage.setItem(KEY, String(v));
-    } catch {
-      /* без сохранения */
-    }
-  }
+  const pageCount = Math.ceil(sorted.length / SITE_PAGE_SIZE);
+  const page = Math.min(requestedPage, Math.max(0, pageCount - 1));
+  const start = page * SITE_PAGE_SIZE;
+  const shown = sorted.slice(start, start + SITE_PAGE_SIZE);
 
   return (
     <section className="card site-tiles">
       <header className="cardhead">
         <h2>Объекты сейчас</h2>
-        <label className="tiles-count">
-          Показывать
-          <select value={count} onChange={(e) => pick(Number(e.target.value))} aria-label="Сколько объектов показывать">
-            {COUNTS.map((n) => (
-              <option key={n} value={n}>
-                {n ? n : "все"}
-              </option>
-            ))}
-          </select>
-          <span className="muted">из {sites.length}</span>
-        </label>
+        {!loading && sorted.length > 0 && (
+          <span className="tiles-range muted" aria-live="polite">
+            {start + 1}–{start + shown.length} из {sorted.length}
+          </span>
+        )}
       </header>
-      {!sites.length ? (
-        <Empty>Объектов пока нет</Empty>
-      ) : (
-        <div className="tiles-grid" style={{ "--cols": cols } as React.CSSProperties}>
-          {shown.map((s) => {
-            const x = byId.get(s.id);
-            const bat = x?.battery_w;
-            return (
-              <Link key={s.id} to={s.provider_code === "ems" ? "/ems" : "/sites/" + encodeURIComponent(s.id)} className={"tile" + (online(s) ? "" : " off")}>
-                <div className="tile-head">
-                  <i className={"tile-dot " + (online(s) ? "on" : "")} />
-                  <strong title={s.name}>{s.name}</strong>
-                  {totals.data?.per_site?.[s.id] != null && (
-                    <span className="tile-total" title="Выработка солнца за всё время">{energyShort(totals.data.per_site[s.id])}</span>
-                  )}
-                </div>
-                <MiniFlow live={x} on={online(s)} />
-                {x?.soc != null && (
-                  <small className="tile-soc">
-                    SOC {Math.round(x.soc)} %{bat != null && Math.abs(bat) >= 50 ? (bat > 0 ? " · заряд" : " · разряд") : ""}
-                  </small>
-                )}
-                <small className="tile-foot">
-                  {s.provider_name || s.provider_code} ·{" "}
-                  {x?.error ? <span className="danger">{x.error}</span> : x?.updated_at ? relative(isoTime(x.updated_at)) : online(s) ? "ждём данные" : "без связи"}
-                </small>
-              </Link>
-            );
-          })}
+      {loading ? (
+        <div className="tiles-grid" role="status" aria-label="Загрузка объектов">
+          {Array.from({ length: SITE_PAGE_SIZE }, (_, i) => (
+            <div key={i} className="tile tile-placeholder" aria-hidden="true">
+              <span /><div className="mf" /><span />
+            </div>
+          ))}
         </div>
+      ) : (
+        <SiteTileGrid sites={shown} byId={byId} totals={totals} />
       )}
-      {live.isPending && sites.length > 0 && !live.data && <Loading />}
+      {!loading && pageCount > 1 && (
+        <nav className="tiles-pagination" aria-label="Страницы объектов">
+          <button type="button" className="btn" disabled={page === 0} onClick={() => setPage(page - 1)}>
+            <ChevronLeft size={16} aria-hidden="true" /> Назад
+          </button>
+          <span className="muted" aria-live="polite">{page + 1} / {pageCount}</span>
+          <button type="button" className="btn" disabled={page === pageCount - 1} onClick={() => setPage(page + 1)}>
+            Далее <ChevronRight size={16} aria-hidden="true" />
+          </button>
+        </nav>
+      )}
     </section>
   );
+}
+
+export function SiteTileGrid<T extends Site>({
+  sites, byId, totals, link = siteHref, returnTo, details,
+}: {
+  sites: T[];
+  byId: ReadonlyMap<string, Live>;
+  totals?: Record<string, number>;
+  link?: (site: T) => string;
+  returnTo?: string;
+  details?: (site: T) => string[];
+}) {
+  if (!sites.length) return <Empty>Объектов по выбранным условиям нет</Empty>;
+  const cols = Math.min(sites.length, 6);
+  return (
+    <div className="tiles-grid" style={{ "--cols": cols } as React.CSSProperties}>
+      {sites.map((site) => {
+        const live = byId.get(site.id);
+        const total = totals?.[site.id];
+        const extra = details?.(site);
+        return (
+          <Link key={site.id} to={link(site)} state={returnTo ? { returnTo } : undefined} className={"tile" + (online(site) ? "" : " off")}>
+            <div className="tile-head">
+              <i className={"tile-dot " + (online(site) ? "on" : "")} aria-hidden="true" />
+              <strong title={site.name}>{site.name}</strong>
+              {total != null && (
+                <span className="tile-total" title="Выработка солнца за всё время">{energyShort(total)}</span>
+              )}
+            </div>
+            <MiniFlow live={live} on={online(site)} />
+            <small className="tile-soc">{siteSoc(live)}</small>
+            {extra?.length ? <small className="tile-foot" title={extra.join(" · ")}>{extra.join(" · ")}</small> : null}
+            <small className="tile-foot">
+              {site.provider_name || site.provider_code} ·{" "}
+              {live?.error ? <span className="danger">{live.error}</span> : live?.updated_at ? siteUpdated(live) : online(site) ? "ждём данные" : "без связи"}
+            </small>
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+export function siteHref(site: Site) {
+  return site.provider_code === "ems" ? "/ems" : "/sites/" + encodeURIComponent(site.id);
+}
+
+export function siteSoc(live?: Live) {
+  if (live?.soc == null) return "SOC —";
+  const bat = live.battery_w;
+  const mode = bat != null && Math.abs(bat) >= 50 ? (bat > 0 ? " · заряд" : " · разряд") : "";
+  return "SOC " + Math.round(live.soc) + " %" + mode;
+}
+
+export function siteUpdated(live?: Live, fallback?: string | null) {
+  const time = live?.updated_at || fallback;
+  return time ? relative(isoTime(time)) : "—";
 }
 
 // Deye присылает время как секунды Unix строкой («1796061831.000000000») — приводим к ISO для relative()
@@ -208,7 +243,7 @@ function isoTime(v: string): string {
 }
 
 // кВт·ч до 1000, дальше МВт·ч — коротко для заголовка плитки
-function energyShort(kwh: number): string {
+export function energyShort(kwh: number): string {
   if (Math.abs(kwh) >= 1000) return (kwh / 1000).toLocaleString("ru-RU", { maximumFractionDigits: 2 }) + " МВт·ч";
   return kwh.toLocaleString("ru-RU", { maximumFractionDigits: 0 }) + " кВт·ч";
 }

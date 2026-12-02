@@ -1,6 +1,7 @@
 package api
 
 import (
+	"ata-energo/middleware"
 	"ata-energo/services"
 	"ata-energo/types"
 
@@ -29,6 +30,9 @@ func (h *ClientHandler) List(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	for i := range list {
+		filterClient(middleware.GetUser(c), &list[i])
+	}
 	return c.JSON(list)
 }
 
@@ -51,6 +55,7 @@ func (h *ClientHandler) Get(c *fiber.Ctx) error {
 	if v == nil {
 		return notFound(c)
 	}
+	filterClient(middleware.GetUser(c), v)
 	return c.JSON(v)
 }
 
@@ -67,10 +72,14 @@ func (h *ClientHandler) Create(c *fiber.Ctx) error {
 	if err := parseBody(c, &w); err != nil {
 		return err
 	}
+	if u := middleware.GetUser(c); u.IsCustomCRMRole() && (w.ModemSerial != nil || w.ModemName != nil || w.HasGenerator != nil) && !u.EffectiveDataGrants()["devices"].Create {
+		return fiber.ErrForbidden
+	}
 	v, err := h.clients.Create(c.UserContext(), w)
 	if err != nil {
 		return fail(c, err)
 	}
+	filterClient(middleware.GetUser(c), v)
 	return c.Status(fiber.StatusCreated).JSON(v)
 }
 
@@ -93,6 +102,9 @@ func (h *ClientHandler) Update(c *fiber.Ctx) error {
 	if err := parseBody(c, &w); err != nil {
 		return err
 	}
+	if u := middleware.GetUser(c); u.IsCustomCRMRole() && (w.ModemSerial != nil || w.ModemName != nil || w.HasGenerator != nil) && !u.EffectiveDataGrants()["devices"].Edit {
+		return fiber.ErrForbidden
+	}
 	v, err := h.clients.Update(c.UserContext(), id, w)
 	if err != nil {
 		return fail(c, err)
@@ -100,6 +112,7 @@ func (h *ClientHandler) Update(c *fiber.Ctx) error {
 	if v == nil {
 		return notFound(c)
 	}
+	filterClient(middleware.GetUser(c), v)
 	return c.JSON(v)
 }
 
@@ -122,7 +135,8 @@ func (h *ClientHandler) Delete(c *fiber.Ctx) error {
 	if v == nil {
 		return notFound(c)
 	}
-	if err := h.clients.Delete(c.UserContext(), id); err != nil {
+	u := middleware.GetUser(c)
+	if err := h.clients.Delete(c.UserContext(), id, !u.IsCustomCRMRole() || u.EffectiveDataGrants()["devices"].Delete); err != nil {
 		return fail(c, err)
 	}
 	return c.SendStatus(fiber.StatusNoContent)
@@ -151,5 +165,15 @@ func (h *ClientHandler) Devices(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	for i := range list {
+		filterDevice(middleware.GetUser(c), &list[i])
+	}
 	return c.JSON(list)
+}
+
+func filterClient(u *types.User, client *types.ClientView) {
+	if u.IsCustomCRMRole() && !u.CanViewData("devices") {
+		client.Modems = nil
+		client.DevicesCount, client.OnlineCount = 0, 0
+	}
 }

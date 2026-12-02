@@ -161,9 +161,10 @@ export function useSession() {
   if (!value) throw new Error("Требуется вход");
   return value;
 }
-export function useLiveDevices() {
+export function useLiveDevices(enabled = true) {
   return useList<Device[]>(
     useSession().me.role === "user" ? "/my/devices" : "/devices",
+    enabled,
   );
 }
 export function fmtNumber(value: number, digits = 1) {
@@ -185,12 +186,13 @@ export function relative(value: string | null) {
 export function toast(message: string) {
   window.dispatchEvent(new CustomEvent("ata:toast", { detail: message }));
 }
-export function useStream(role: string) {
+export function useStream(role: string, enabled = true) {
   const token = useAuth((s) => s.access);
   const [state, setState] = useState<"connecting" | "online" | "offline">(
     "connecting",
   );
   useEffect(() => {
+    if (!enabled) return;
     let stop = false,
       retries = 0,
       retry = 0,
@@ -336,7 +338,7 @@ export function useStream(role: string) {
       ws?.close();
       pending.clear();
     };
-  }, [token, role]);
+  }, [token, role, enabled]);
   return state;
 }
 let audio: AudioContext | undefined;

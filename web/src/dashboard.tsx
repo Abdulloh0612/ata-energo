@@ -10,7 +10,7 @@ import {
   AlarmClock,
   ArrowUpRight,
   TriangleAlert,
-  RadioTower,
+  Sun,
   ClipboardList,
   CloudOff,
   CheckCheck,
@@ -31,97 +31,11 @@ import {
 import { CardHead, Empty, Failure, Loading, PageHead } from "./ui";
 import { SiteTiles } from "./site-tiles";
 import { VoiceAgent } from "./voice-agent";
-import {
-  SiteMap,
-  TelemetryChart,
-  type Period,
-  type HistorySample,
-} from "./visuals";
-type GenerationTotals = {
-  today_kwh: number;
-  week_kwh: number;
-  month_kwh: number;
-  year_kwh: number;
-  total_kwh: number;
-  sites: number;
-  failed: string[];
-  fetched_at: string;
-};
-// кВт·ч до 1000, дальше МВт·ч
-function energy(kwh: number) {
-  const mwh = Math.abs(kwh) >= 1000;
-  const n = mwh ? kwh / 1000 : kwh;
-  return {
-    value: n.toLocaleString("ru-RU", { maximumFractionDigits: mwh ? 2 : 1 }),
-    unit: mwh ? "МВт·ч" : "кВт·ч",
-  };
-}
-// Выработка всех облачных объектов (Deye, ValueClouds) по календарным периодам
-function GenerationTotalsRow() {
-  const q = useList<GenerationTotals>("/crm/generation/totals", true, 600000);
-  if (q.isError) return null;
-  const t = q.data;
-  const cells: [string, number | undefined][] = [
-    ["Сегодня", t?.today_kwh],
-    ["Неделя", t?.week_kwh],
-    ["Месяц", t?.month_kwh],
-    ["Год", t?.year_kwh],
-    ["За всё время", t?.total_kwh],
-  ];
-  return (
-    <div className="gen-totals">
-      <div className="gen-totals-grid">
-        {cells.map(([label, kwh]) => {
-          const e = kwh == null ? null : energy(kwh);
-          return (
-            <div key={label} className={"gen-total" + (label === "За всё время" ? " all" : "")}>
-              <span>{label}</span>
-              <strong>
-                {e ? e.value : "—"}
-                {e && <small> {e.unit}</small>}
-              </strong>
-            </div>
-          );
-        })}
-      </div>
-      {t && (
-        <p className="muted gen-totals-note">
-          Объектов в сумме: {t.sites} (Deye, ValueClouds, EMS школы)
-          {t.failed.length ? " · нет ответа облака: " + t.failed.join(", ") : ""}
-          {" · неделя с понедельника, обновляется раз в 10 минут"}
-        </p>
-      )}
-    </div>
-  );
-}
-export function Generation({ initial = "day" }: { initial?: Period }) {
-  const [period, setPeriod] = useState<Period>(initial);
-  const staff = useSession().me.role !== "user";
-  const q = useList<HistorySample[]>(
-    "/crm/generation?period=" + period,
-    true,
-    120000,
-  );
-  return (
-    <section className="card chartcard">
-      <CardHead title="Генерация энергии" />
-      {staff && <GenerationTotalsRow />}
-      <TelemetryChart
-        points={q.data ?? []}
-        period={period}
-        onPeriodChange={setPeriod}
-        loading={q.isPending}
-        error={q.isError ? "Не удалось загрузить историю." : undefined}
-      />
-      {q.isError && (
-        <button className="btn" onClick={() => q.refetch()}>
-          Повторить
-        </button>
-      )}
-    </section>
-  );
-}
+import { Generation } from "./generation";
+import { SiteMap } from "./visuals";
+
 export interface Job {
+  kind: "requests" | "tasks";
   id: number;
   title: string;
   due_at: string | null;
@@ -134,7 +48,7 @@ function AlertFeed({ items }: { items: AlertItem[] }) {
     <div className="feed">
       {items.map((a) => (
         <Link
-          to={"/devices/" + a.device}
+          to={a.device ? "/devices/" + a.device : "/alerts/" + a.id}
           className={
             "feed-line " +
             (Date.now() - Date.parse(a.created_at) < 2200 ? "fresh" : "")
@@ -168,23 +82,30 @@ function AlertFeed({ items }: { items: AlertItem[] }) {
     <Empty>Оповещений пока нет</Empty>
   );
 }
+const overviewDate = new Intl.DateTimeFormat("ru-RU", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+
 export function Dashboard() {
   const { me, access } = useSession(),
     navigate = useNavigate();
-  const sites = useList<Site[]>("/crm/sites"),
-    devices = useLiveDevices(),
-    alerts = useList<AlertItem[]>("/alerts");
+  const sites = useList<Site[]>("/crm/sites", access.sections.sites),
+    devices = useLiveDevices(access.sections.devices),
+    alerts = useList<AlertItem[]>("/alerts", access.sections.alerts);
   const jobs = useList<Job[]>("/crm/tasks", access.tasks.view),
     requests = useList<Job[]>("/crm/requests", access.requests.view);
-  const activeAlerts = useList<AlertItem[]>("/crm/active-alerts", true, 30000);
+  const activeAlerts = useList<AlertItem[]>("/crm/active-alerts", access.sections.alerts, 30000);
   const activeSites = sites.data?.filter((s) => !s.archived);
   const stats = [
-    {
+    ...(access.sections.sites ? [{
       name: "Станции в сети",
       value: activeSites?.filter((s) => ["normal", "online"].includes(s.status))
         .length,
       url: "/sites?status=online",
-      icon: RadioTower,
+      icon: Sun,
       tone: "green",
     },
     {
@@ -193,14 +114,14 @@ export function Dashboard() {
       url: "/sites?status=offline",
       icon: CloudOff,
       tone: "gray",
-    },
-    {
+    }] : []),
+    ...(access.sections.alerts ? [{
       name: "Активные аварии",
       value: activeAlerts.data?.length,
       url: "/alerts?read=active",
       icon: TriangleAlert,
       tone: "red",
-    },
+    }] : []),
     ...(access.requests.view
       ? [
           {
@@ -213,7 +134,7 @@ export function Dashboard() {
         ]
       : []),
   ];
-  const mine = (jobs.data ?? [])
+  const mine = [...(access.tasks.view ? jobs.data ?? [] : []), ...(access.requests.view ? requests.data ?? [] : [])]
     .filter((j) => j.assignee_id === me.id && j.status !== "closed")
     .sort((a, b) => (a.due_at ?? "9999").localeCompare(b.due_at ?? "9999"))
     .slice(0, 5);
@@ -225,12 +146,7 @@ export function Dashboard() {
     <>
       <PageHead
         title="Обзор станций"
-        subtitle={new Intl.DateTimeFormat("ru-RU", {
-          weekday: "long",
-          day: "numeric",
-          month: "long",
-          year: "numeric",
-        }).format(new Date())}
+        subtitle={overviewDate.format(new Date())}
         action={
           access.requests.create && (
             <Link className="btn primary" to="/requests?new=1">
@@ -244,8 +160,8 @@ export function Dashboard() {
         {stats.map((s) => (
           <Link to={s.url} className={"stat " + s.tone} key={s.name}>
             <span className="stat-icons">
-              <s.icon size={18} />
-              <ArrowUpRight size={15} />
+              <span className="stat-icon"><s.icon size={19} aria-hidden="true" /></span>
+              <ArrowUpRight className="stat-arrow" size={16} aria-hidden="true" />
             </span>
             <span className="stat-number">{s.value ?? "—"}</span>
             <span>{s.name}</span>
@@ -262,27 +178,27 @@ export function Dashboard() {
       ].some((q) => q.isError) && (
         <Failure retry={() => void cache.invalidateQueries()} />
       )}
-      <SiteTiles sites={activeSites ?? []} />
-      {me.role !== "user" && <VoiceAgent />}
+      {access.sections.sites && access.sections.telemetry && <SiteTiles sites={activeSites ?? []} loading={sites.isPending} />}
+      {!me.role.startsWith("crm_") && <VoiceAgent />}
       <div className="dashgrid">
-        <Generation />
-        <section className="card">
+        {access.sections.telemetry && <Generation />}
+        {access.sections.alerts && <section className="card">
           <CardHead title="Последние аварии" href="/alerts" />
           {alerts.isPending ? (
             <Loading />
           ) : (
             <AlertFeed items={(alerts.data ?? []).slice(0, 4)} />
           )}
-        </section>
-        <section className="card">
+        </section>}
+        {access.sections.sites && <section className="card">
           <CardHead title="Карта объектов" href="/sites?view=map" />
           <SiteMap
             sites={activeSites ?? []}
             compact
             onOpen={(id) => navigate("/sites/" + id)}
           />
-        </section>
-        <section className="card">
+        </section>}
+        {access.sections.devices && <section className="card">
           <CardHead
             title="Устройства без связи"
             href="/devices?status=offline"
@@ -303,15 +219,15 @@ export function Dashboard() {
           ) : (
             <Empty>Устройств без связи нет</Empty>
           )}
-        </section>
-        {access.tasks.view && (
+        </section>}
+        {(access.tasks.view || access.requests.view) && (
           <section className="card">
-            <CardHead title="Мои задачи" href="/tasks?mine=1" />
-            {jobs.isPending ? (
+            <CardHead title="Мои заявки и задачи" href="/work?mine=1" />
+            {(access.tasks.view && jobs.isPending || access.requests.view && requests.isPending) ? (
               <Loading />
             ) : mine.length ? (
               mine.map((j) => (
-                <Link key={j.id} className="listing" to={"/tasks?id=" + j.id}>
+                <Link key={j.id} className="listing" to={"/work?kind=" + j.kind + "&id=" + j.id}>
                   <AlarmClock size={18} />
                   <span>{j.title}</span>
                   <time
@@ -328,7 +244,7 @@ export function Dashboard() {
                 </Link>
               ))
             ) : (
-              <Empty>У вас нет открытых задач</Empty>
+              <Empty>У вас нет открытых заявок и задач</Empty>
             )}
           </section>
         )}
@@ -347,9 +263,9 @@ export function Alerts() {
       true,
       active ? 30000 : undefined,
     ),
-    d = useLiveDevices(),
-    s = useList<Site[]>("/crm/sites");
-  const mayRead = ["admin", "it_head", "dispatcher"].includes(me.role);
+    d = useLiveDevices(access.sections.devices),
+    s = useList<Site[]>("/crm/sites", access.sections.sites);
+  const mayRead = access.data_grants?.alerts?.edit ?? ["admin", "it_head", "dispatcher"].includes(me.role);
   const prov = new Map(
     (s.data ?? []).flatMap((site) =>
       (site.modem_ids ?? []).map((id) => [id, site.provider_code] as const),
@@ -478,12 +394,12 @@ export function Alerts() {
               <div>
                 <b>{a.text}</b>
                 <small>
-                  <Link to={"/clients/" + a.client_id}>{a.client_name}</Link> ·{" "}
+                  {a.client_id && <><Link to={"/clients/" + a.client_id}>{a.client_name}</Link> ·{" "}</>}
                   {new Date(a.created_at).toLocaleString("ru-RU")} ·{" "}
                   {a.is_read ? "Прочитано" : "Новое"}
                 </small>
                 <div className="actions">
-                  <Link to={"/devices/" + a.device}>Открыть устройство</Link>
+                  {a.device ? <Link to={"/devices/" + a.device}>Открыть устройство</Link> : null}
                   {access.requests.create && (
                     <Link
                       to={

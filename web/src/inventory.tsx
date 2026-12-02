@@ -1,11 +1,18 @@
+import { CatalogEditor } from "./catalog-editor";
 import { FilterChip, LiveValue, SearchField } from "./ui";
 import "./filters.css";
+import { WeatherButton } from "./station-weather";
 import { StationDashboard } from "./station-dashboard";
+import {
+  energyShort, MiniFlow, siteHref, sitePower, siteSoc, siteUpdated, sitesLivePath, SiteTileGrid, useSiteMetrics,
+  type Live, type SitesLive,
+} from "./site-tiles";
 import { validateForm } from "./form";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import {
   Link,
+  useLocation,
   useNavigate,
   useParams,
   useSearchParams,
@@ -39,7 +46,7 @@ import {
   Plus,
   Radio,
   Search,
-  PanelsTopLeft as SolarPanel,
+  Sun,
   Thermometer,
   UserRound,
   Wrench,
@@ -236,15 +243,17 @@ function EntityLink({
   id,
   label,
   preview,
+  rowLink = false,
 }: {
   section: Section;
   id: string | number;
   label: string;
   preview?: string;
+  rowLink?: boolean;
 }) {
   return (
     <Link
-      className="inv-entity"
+      className={rowLink ? "inv-entity inv-row-link" : "inv-entity"}
       to={"/" + section + "/" + id}
       title={preview || label}
     >
@@ -330,7 +339,6 @@ function Password({
           id={id}
           type={show ? "text" : "password"}
           autoComplete="new-password"
-          minLength={6}
           required={required}
           value={value}
           onChange={(e) => onChange(e.target.value)}
@@ -403,7 +411,9 @@ type Column<T> = {
 function Table<T extends Entity>({
   rows,
   columns,
+  rowLinks = false,
 }: {
+  rowLinks?: boolean;
   rows: T[];
   columns: Column<T>[];
 }) {
@@ -459,7 +469,7 @@ function Table<T extends Entity>({
         </thead>
         <tbody>
           {table.getRowModel().rows.map((row) => (
-            <tr key={row.id}>
+            <tr key={row.id} className={rowLinks ? "inv-linked-row" : undefined}>
               {row.getVisibleCells().map((cell) => (
                 <td
                   key={cell.id}
@@ -719,7 +729,7 @@ function ListHead({
     </header>
   );
 }
-function siteColumns(): Column<Site>[] {
+function siteColumns(returnTo?: string): Column<Site>[] {
   return [
     {
       name: "Объект",
@@ -727,16 +737,15 @@ function siteColumns(): Column<Site>[] {
       render: (s) => (
         <div className="inv-cell">
           <span className="inv-small-icon">
-            <SolarPanel size={18} />
+            <Sun size={18} />
           </span>
           <div>
-            <EntityLink
-              section="sites"
-              id={s.id}
-              label={s.name}
-              preview={s.address}
-            />
-            <small>{s.address || s.external_id}</small>
+            {returnTo ? (
+              <Link className="inv-entity inv-row-link" to={siteHref(s)} state={{ returnTo }}>{s.name}</Link>
+            ) : (
+              <EntityLink section="sites" id={s.id} label={s.name} preview={s.address} />
+            )}
+            <small className="site-list-text" title={s.address || s.external_id}>{s.address || s.external_id}</small>
           </div>
         </div>
       ),
@@ -766,6 +775,52 @@ function siteColumns(): Column<Site>[] {
       render: (s) => <span className="inv-tag">{siteProvider(s)}</span>,
     },
     { name: "Устройства", text: (s) => s.device_count },
+  ];
+}
+function siteMetricColumns(byId: ReadonlyMap<string, Live>, totals?: Record<string, number>): Column<Site>[] {
+  return [
+    {
+      name: "Мощность",
+      text: (s) => {
+        const live = byId.get(s.id);
+        return sitePower(live?.pv_w) + " / " + sitePower(live?.load_w) + " кВт";
+      },
+      render: (s) => {
+        const live = byId.get(s.id);
+        return <div className="inv-power"><span><Sun size={13} /> {sitePower(live?.pv_w)} кВт</span><span><Zap size={13} /> {sitePower(live?.load_w)} кВт</span></div>;
+      },
+    },
+    {
+      name: "Батарея",
+      text: (s) => siteSoc(byId.get(s.id)),
+      render: (s) => {
+        const live = byId.get(s.id);
+        const soc = live?.soc;
+        if (soc == null || !Number.isFinite(soc) || soc < 0 || soc > 100) return "—";
+        const charge = Math.round(soc);
+        return (
+          <span className="inv-charge" title={siteSoc(live)}>
+            <meter min={0} max={100} low={20} optimum={90} value={charge} aria-label="Заряд батареи" />
+            <strong>{charge}%</strong>
+          </span>
+        );
+      },
+    },
+    {
+      name: "Выработка",
+      text: (s) => totals?.[s.id] ?? "",
+      render: (s) => totals?.[s.id] == null ? "—" : energyShort(totals[s.id]),
+    },
+    {
+      name: "Обновление",
+      text: (s) => byId.get(s.id)?.updated_at || s.last_synced_at || "",
+      render: (s) => {
+        const live = byId.get(s.id);
+        return live?.error
+          ? <span className="danger" title={live.error}>Источник недоступен</span>
+          : siteUpdated(live, s.last_synced_at);
+      },
+    },
   ];
 }
 function deviceColumns(sites: Site[]): Column<Device>[] {
@@ -823,12 +878,12 @@ function deviceColumns(sites: Site[]): Column<Device>[] {
   ];
 }
 function ClientList() {
-  const { me } = useSession();
+  const { me, access } = useSession();
   const [params, setParams] = useSearchParams();
   const [creating, setCreating] = useState(false);
   const clients = useList<Client[]>("/clients");
-  const sites = useList<Site[]>("/crm/sites");
-  const alerts = useList<Alert[]>("/crm/active-alerts", true, 30000);
+  const sites = useList<Site[]>("/crm/sites", access.sections.sites);
+  const alerts = useList<Alert[]>("/crm/active-alerts", access.sections.alerts, 30000);
   const allSites = sites.data || [];
   const alerted = new Set((alerts.data || []).map((a) => a.client_id));
   const ownSites = (client: Client) =>
@@ -854,6 +909,7 @@ function ClientList() {
               id={c.id}
               label={c.name}
               preview={c.address}
+              rowLink
             />
             <small>{c.address || "Адрес не указан"}</small>
           </div>
@@ -899,7 +955,7 @@ function ClientList() {
         title="Клиенты"
         count={clients.data?.length}
         action={
-          clientEditor(me.role) && (
+          (access.data_grants?.clients?.create ?? clientEditor(me.role)) && (
             <button className="btn primary" onClick={() => setCreating(true)}>
               <Plus size={16} />
               Добавить клиента
@@ -932,19 +988,25 @@ function ClientList() {
         <Wait query={clients} />
         <Wait query={sites} />
         <Wait query={alerts} />
-        {clients.data && <Table rows={rows} columns={columns} />}
+        {clients.data && <Table rows={rows} columns={columns} rowLinks />}
       </section>
       {creating && <ClientWizard onClose={() => setCreating(false)} />}
     </div>
   );
 }
 function SiteList() {
-  const { me } = useSession();
+  const { me, access } = useSession();
   const [params, setParams] = useSearchParams();
+  const [creating, setCreating] = useState(false);
   const [assign, setAssign] = useState<Site | null>(null);
   const sites = useList<Site[]>("/crm/sites");
   const navigate = useNavigate();
-  const view = params.get("view") || "table";
+  const requestedView = params.get("view");
+  const view = requestedView === "tiles" || requestedView === "map" ? requestedView : "table";
+  const returnTo = "/sites" + useLocation().search;
+  const { live, totals } = useSiteMetrics(view !== "map" && access.sections.telemetry !== false);
+  const byId = useMemo(() => new Map(live.data?.items.map((item) => [item.id, item])), [live.data]);
+  const status = params.get("status");
   const rows = (sites.data || []).filter(
     (s) =>
       matches(params.get("q"), [
@@ -954,14 +1016,10 @@ function SiteList() {
         s.external_id,
       ]) &&
       (!params.get("provider") || s.provider_code === params.get("provider")) &&
-      (!params.get("status") ||
-        s.status ===
-          (params.get("status") === "online"
-            ? "normal"
-            : params.get("status"))),
+      (!status || s.status === status || (status === "online" && s.status === "normal")),
   );
   const waiting = rows.filter(canAssignSite);
-  const columns = siteColumns();
+  const columns = useMemo(() => [...siteColumns(returnTo), ...siteMetricColumns(byId, totals)], [byId, totals, returnTo]);
   return (
     <div className="inv-page">
       <ListHead
@@ -969,6 +1027,7 @@ function SiteList() {
         count={sites.data?.length}
         action={
           <div className="inv-switch">
+            {access.data_grants?.sites?.create && <button onClick={() => setCreating(true)}><Plus size={16} /> Добавить объект</button>}
             {[
               ["table", "Таблица", LayoutList],
               ["tiles", "Плитки", Grid2X2],
@@ -1003,9 +1062,9 @@ function SiteList() {
           <ul>
             {waiting.map((s) => (
               <li key={s.id}>
-                <EntityLink section="sites" id={s.id} label={s.name} />
+                <Link to={siteHref(s)} state={{ returnTo }}>{s.name}</Link>
                 <span>{siteProvider(s)}</span>
-                {clientEditor(me.role) && (
+                {access.sections.clients && (access.data_grants?.sites?.edit ?? clientEditor(me.role)) && (
                   <button className="inv-mini" onClick={() => setAssign(s)}>
                     Привязать к клиенту
                   </button>
@@ -1015,7 +1074,7 @@ function SiteList() {
           </ul>
         </details>
       )}
-      <section className="card inv-card">
+      <section className="card inv-card inv-sites-card">
         <Filters
           query={params}
           change={setParams}
@@ -1041,37 +1100,37 @@ function SiteList() {
           exportCSV={() => csv(rows, columns, "Объекты")}
         />
         <Wait query={sites} />
+        {sites.data && view !== "map" && live.isError && (
+          <p className="inv-site-live-status muted" role="status">Не удалось обновить текущие показатели объектов.</p>
+        )}
         {sites.data &&
           (view === "map" ? (
-            <SiteMap sites={rows} onOpen={(id) => navigate("/sites/" + id)} />
-          ) : view === "tiles" && rows.length ? (
-            <div className="inv-tile-grid">
-              {rows.map((s) => (
-                <article className="inv-tile" key={s.id}>
-                  <div className="inv-tile-top">
-                    <SolarPanel size={25} />
-                    <Badge status={s.status} />
-                  </div>
-                  <EntityLink section="sites" id={s.id} label={s.name} />
-                  <p>{s.address || "Адрес не указан"}</p>
-                  <span className="inv-tag">{siteProvider(s)}</span>
-                  <small>Устройства: {s.device_count}</small>
-                </article>
-              ))}
+            <SiteMap sites={rows} onOpen={(id) => navigate("/sites/" + encodeURIComponent(id), { state: { returnTo } })} />
+          ) : view === "tiles" ? (
+            <div className="inv-site-grid">
+              <SiteTileGrid
+                sites={rows}
+                byId={byId}
+                totals={totals}
+                returnTo={returnTo}
+                details={(s) => [s.address || s.client_name || "", "Устройства: " + s.device_count].filter(Boolean)}
+              />
             </div>
           ) : (
-            <Table rows={rows} columns={columns} />
+            <Table rows={rows} columns={columns} rowLinks />
           ))}
       </section>
+      {creating && <CatalogEditor section="sites" close={() => setCreating(false)} />}
       {assign && <Assignment site={assign} onClose={() => setAssign(null)} />}
     </div>
   );
 }
 function DeviceList() {
-  const { me } = useSession();
+  const { me, access } = useSession();
+  const [creating, setCreating] = useState(false);
   const [params, setParams] = useSearchParams();
   const devices = useLiveDevices();
-  const sites = useList<Site[]>("/crm/sites");
+  const sites = useList<Site[]>("/crm/sites", access.sections.sites);
   const all = (devices.data || []) as Device[];
   const cols = deviceColumns(sites.data || []);
   const rows = all.filter(
@@ -1092,7 +1151,9 @@ function DeviceList() {
     rows.sort((a, b) => (a.last_seen || "").localeCompare(b.last_seen || ""));
   return (
     <div className="inv-page">
-      <ListHead title="Оборудование" count={devices.data?.length} />
+      <ListHead title="Оборудование" count={devices.data?.length}
+        action={access.sections.clients && access.data_grants?.devices?.create &&
+          <button className="btn primary" onClick={() => setCreating(true)}><Plus size={16} /> Добавить оборудование</button>} />
       <section className="card inv-card">
         <Filters
           query={params}
@@ -1126,6 +1187,7 @@ function DeviceList() {
         <Wait query={sites} />
         {devices.data && <Table rows={rows} columns={cols} />}
       </section>
+      {creating && <CatalogEditor section="devices" close={() => setCreating(false)} />}
     </div>
   );
 }
@@ -1180,6 +1242,8 @@ function Assignment({ site, onClose }: { site: Site; onClose: () => void }) {
 
 function ClientWizard({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
+  const { me, access } = useSession();
+  const canAddModem = !me.role.startsWith("crm_") || access.data_grants?.devices?.create;
   const [step, setStep] = useState(0);
   const [data, setData] = useState({
     name: "",
@@ -1221,7 +1285,7 @@ function ClientWizard({ onClose }: { onClose: () => void }) {
             login_username: data.login_username.trim(),
             login_password: data.login_password,
           }),
-          ...(modem && {
+          ...(canAddModem && modem && {
             modem_serial: data.modem_serial.trim(),
             modem_name: data.modem_name.trim(),
             has_generator: data.has_generator,
@@ -1335,6 +1399,7 @@ function ClientWizard({ onClose }: { onClose: () => void }) {
               <input
                 type="checkbox"
                 checked={modem}
+                disabled={!canAddModem}
                 onChange={(e) => setModem(e.target.checked)}
               />
               Зарегистрировать модем
@@ -1463,12 +1528,13 @@ const alertNotes = (alerts: Alert[]) =>
   }));
 function ClientDetails({ id }: { id: string }) {
   const { me, access } = useSession();
-  const [tab, setTab] = useState("Объекты");
+  const [tab, setTab] = useState(access.sections.sites ? "Объекты" : "История");
+  const [change, setChange] = useState<"edit" | "delete">();
   const [editLogin, setEditLogin] = useState(false);
   const client = useList<Client>("/clients/" + id);
-  const sites = useList<Site[]>("/crm/sites");
-  const devices = useLiveDevices();
-  const alerts = useList<Alert[]>("/alerts?client=" + id);
+  const sites = useList<Site[]>("/crm/sites", access.sections.sites);
+  const devices = useLiveDevices(access.sections.devices);
+  const alerts = useList<Alert[]>("/alerts?client=" + id, access.sections.alerts);
   const work = useList<Work[]>("/crm/requests", !!access.requests?.view);
   const ownSites = (sites.data || []).filter((s) => s.client_id === Number(id));
   const ownDevices = ((devices.data || []) as Device[]).filter(
@@ -1500,9 +1566,9 @@ function ClientDetails({ id }: { id: string }) {
     })),
   ].sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts));
   const sections = [
-    "Объекты",
-    "Оборудование",
-    "Аварии",
+    ...(access.sections.sites ? ["Объекты"] : []),
+    ...(access.sections.devices ? ["Оборудование"] : []),
+    ...(access.sections.alerts ? ["Аварии"] : []),
     ...(access.requests?.view ? ["Заявки"] : []),
     "История",
   ];
@@ -1527,7 +1593,11 @@ function ClientDetails({ id }: { id: string }) {
             </span>
           </>
         }
-        action={access.requests?.create && <RequestLink client={c.id} />}
+        action={<div className="actions">
+          {access.data_grants?.clients?.edit && <button className="btn" onClick={() => setChange("edit")}>Изменить клиента</button>}
+          {access.data_grants?.clients?.delete && <button className="btn danger" onClick={() => setChange("delete")}>Удалить клиента</button>}
+          {access.requests?.create && <RequestLink client={c.id} />}
+        </div>}
       />
       <div className="inv-columns">
         <aside className="inv-side card">
@@ -1544,14 +1614,14 @@ function ClientDetails({ id }: { id: string }) {
             <dd>{c.username || "Не выдан"}</dd>
             <dt>Тариф</dt>
             <dd>
-              {clientEditor(me.role) ? (
+              {(access.data_grants?.clients?.edit ?? clientEditor(me.role)) ? (
                 <TariffSelect client={c} onSaved={() => void client.refetch()} />
               ) : (
                 TARIFFS[c.tariff ?? "residential"].label
               )}
             </dd>
           </dl>
-          {clientEditor(me.role) && (
+          {(access.data_grants?.clients?.edit ?? clientEditor(me.role)) && (
             <button className="inv-mini" onClick={() => setEditLogin(true)}>
               {c.user ? "Сбросить пароль" : "Выдать логин"}
             </button>
@@ -1623,6 +1693,7 @@ function ClientDetails({ id }: { id: string }) {
           {tab === "История" && <Notes items={history} />}
         </section>
       </div>
+      {change && <CatalogEditor section="clients" entry={c} remove={change === "delete"} close={() => setChange(undefined)} />}
       {editLogin && (
         <LoginEditor client={c} onClose={() => setEditLogin(false)} />
       )}
@@ -1630,28 +1701,62 @@ function ClientDetails({ id }: { id: string }) {
   );
 }
 function SiteDetails({ id }: { id: string }) {
-  const { me } = useSession();
+  const { me, access } = useSession();
   const site = useList<Site>("/crm/sites/" + encodeURIComponent(id));
-  const liveSites = useList<Site[]>("/crm/sites");
+  const local = id.startsWith("m");
+  const catalog = useList<Site[]>("/crm/sites", local);
+  const cache = useQueryClient();
+  const cardOnly = !access.sections.devices || !access.sections.alerts || access.sections.telemetry === false;
+  const current = useSiteMetrics(cardOnly && !!access.sections.telemetry);
+  const { state } = useLocation();
+  const [change, setChange] = useState<"edit" | "delete">();
   const [assign, setAssign] = useState(false);
-  if (!site.data) return <Wait query={site} />;
-  const s = liveSites.data?.find((value) => value.id === id) ?? site.data;
+  const cachedSite = catalog.data?.find((value) => value.id === id);
+  const live = (current.live.data ?? cache.getQueryData<SitesLive>([sitesLivePath]))?.items.find((value) => value.id === id);
+  const s = useMemo(() => {
+    if (!site.data) return site.isPending ? cachedSite : undefined;
+    if (local && cachedSite && cachedSite.status !== site.data.status)
+      return { ...site.data, status: cachedSite.status };
+    return site.data;
+  }, [local, site.data, site.isPending, cachedSite]);
+  if (!s) return <Wait query={site} />;
+  const returnTo = typeof state?.returnTo === "string" && /^\/sites(?:\?|$)/.test(state.returnTo)
+    ? state.returnTo
+    : "/sites";
   return (
     <div className="inv-page">
       <div className="row between">
         <Link
           className="small-link"
-          to={"/sites?provider=" + encodeURIComponent(s.provider_code)}
+          to={returnTo}
         >
           ← Объекты · {siteProvider(s)}
         </Link>
-        {canAssignSite(s) && clientEditor(me.role) && (
+        <div className="actions">
+        {s.external_id?.startsWith("manual:") && access.data_grants?.sites?.edit &&
+          <button className="btn" onClick={() => setChange("edit")}>Изменить объект</button>}
+        {s.external_id?.startsWith("manual:") && access.data_grants?.sites?.delete &&
+          <button className="btn danger" onClick={() => setChange("delete")}>Удалить объект</button>}
+        {canAssignSite(s) && access.sections.clients && (access.data_grants?.sites?.edit ?? clientEditor(me.role)) && (
           <button className="btn primary" onClick={() => setAssign(true)}>
             Привязать к клиенту
           </button>
         )}
+        </div>
       </div>
-      <StationDashboard site={s} />
+      {!cardOnly && !s.external_id?.startsWith("manual:") ? (
+        <StationDashboard site={s} live={live} />
+      ) : (
+        <section className="card">
+          <h1>{s.name}</h1>
+          {s.address && <p>{s.address}</p>}
+          <Badge status={s.status} />
+          {s.client_name && <p>{s.client_name}</p>}
+          <WeatherButton site={s} />
+          {access.sections.telemetry && live && <MiniFlow live={live} on={["normal", "online", "warning"].includes(s.status)} />}
+        </section>
+      )}
+      {change && <CatalogEditor section="sites" entry={s} remove={change === "delete"} close={() => setChange(undefined)} />}
       {assign && <Assignment site={s} onClose={() => setAssign(false)} />}
     </div>
   );
@@ -1963,17 +2068,18 @@ function DeyeCommandsPanel({ device }: { device: Device }) {
 function DeviceDetails({ id }: { id: string }) {
   const { me, access } = useSession();
   const [tab, setTab] = useState("Сервис");
+  const [change, setChange] = useState<"edit" | "delete">();
   const [edit, setEdit] = useState(false);
   const original = useList<Device>("/devices/" + id);
   const live = useLiveDevices();
   const d =
     ((live.data || []) as Device[]).find((v) => String(v.id) === id) ??
     original.data;
-  const sites = useList<Site[]>("/crm/sites");
+  const sites = useList<Site[]>("/crm/sites", access.sections.sites);
   const service = useList<Service>("/crm/equipment/" + id);
   const alerts = useList<Alert[]>(
     "/alerts?client=" + d?.client,
-    !!d && tab === "Аварии",
+    !!d && access.sections.alerts && tab === "Аварии",
   );
   const work = useList<Work[]>(
     "/crm/requests",
@@ -1991,7 +2097,7 @@ function DeviceDetails({ id }: { id: string }) {
     );
   const tabs = [
     "Сервис",
-    "Аварии",
+    ...(access.sections.alerts ? ["Аварии"] : []),
     ...(access.requests?.view ? ["Заявки"] : []),
     ...(isCloud && me.role === "admin" ? ["Команды"] : []),
   ];
@@ -2018,9 +2124,11 @@ function DeviceDetails({ id }: { id: string }) {
           </>
         }
         action={
-          access.requests?.create && (
-            <RequestLink client={d.client} device={d.id} />
-          )
+          <div className="actions">
+            {access.data_grants?.devices?.edit && <button className="btn" onClick={() => setChange("edit")}>Изменить оборудование</button>}
+            {access.data_grants?.devices?.delete && <button className="btn danger" onClick={() => setChange("delete")}>Удалить оборудование</button>}
+            {access.requests?.create && <RequestLink client={d.client} device={d.id} />}
+          </div>
         }
       />
       <div className="inv-relations">
@@ -2081,7 +2189,8 @@ function DeviceDetails({ id }: { id: string }) {
           </div>
         )}
       </div>
-      <DeviceHistory id={d.id} zone={site?.timezone} />
+      {access.sections.telemetry !== false && <DeviceHistory id={d.id} zone={site?.timezone} />}
+      {change && <CatalogEditor section="devices" entry={d} remove={change === "delete"} close={() => setChange(undefined)} />}
       <section className="card inv-card">
         <Tabs tabs={tabs} tab={tab} set={setTab} />
         {tab === "Сервис" && (

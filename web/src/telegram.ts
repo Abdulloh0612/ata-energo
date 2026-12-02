@@ -22,9 +22,50 @@ type TelegramWebApp = {
   };
 };
 
-const app = (window as Window & { Telegram?: { WebApp?: TelegramWebApp } })
-  .Telegram?.WebApp;
-export const telegram = app?.initData ? app : undefined;
+function getTelegramApp() {
+  return (window as Window & { Telegram?: { WebApp?: TelegramWebApp } }).Telegram?.WebApp;
+}
+
+export let telegram: TelegramWebApp | undefined;
+
+export async function initializeTelegram() {
+  const app = getTelegramApp();
+  if (app?.initData) {
+    telegram = app;
+    return;
+  }
+
+  const hash = location.hash.slice(1);
+  let launchedFromTelegram = new URLSearchParams(hash.slice(hash.indexOf("?") + 1)).has("tgWebAppData");
+  if (!launchedFromTelegram) {
+    try {
+      const stored: { tgWebAppData?: string } | null =
+        JSON.parse(sessionStorage.getItem("__telegram__initParams") ?? "null");
+      launchedFromTelegram = !!stored?.tgWebAppData;
+    } catch {
+      // Session storage may be unavailable in private or sandboxed contexts.
+    }
+  }
+  if (!launchedFromTelegram) return;
+
+  await new Promise<void>((resolve) => {
+    const sdk = document.createElement("script");
+    sdk.src = "https://telegram.org/js/telegram-web-app.js";
+    const finish = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = window.setTimeout(() => {
+      sdk.remove();
+      finish();
+    }, 8000);
+    sdk.addEventListener("load", finish, { once: true });
+    sdk.addEventListener("error", finish, { once: true });
+    document.head.append(sdk);
+  });
+  const loaded = getTelegramApp();
+  if (loaded?.initData) telegram = loaded;
+}
 
 export function useTelegramMainButton(
   form: React.RefObject<HTMLFormElement | null>,

@@ -22,6 +22,8 @@ func NewAuthService(users repositories.UserRepository, clients repositories.Clie
 	return &AuthService{users: users, clients: clients, jwt: jwt}
 }
 
+const bcryptPasswordMaxBytes = 72
+
 // HashPassword — bcrypt-хеш пароля.
 func HashPassword(password string) (string, error) {
 	h, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
@@ -96,7 +98,7 @@ func (s *AuthService) UserFromAccess(ctx context.Context, token string) (*types.
 func (s *AuthService) Me(ctx context.Context, u *types.User) (*types.Me, error) {
 	me := &types.Me{
 		ID: u.ID, Username: u.Username, FirstName: u.FirstName, LastName: u.LastName, Email: u.Email,
-		Phone: u.Phone, Position: u.Position, Role: u.Role, RoleDisplay: types.RoleDisplay[u.Role],
+		Phone: u.Phone, Position: u.Position, Role: u.Role, RoleDisplay: u.RoleLabel(),
 		ClientID: u.ClientID, CanEdit: u.IsManager(), CanViewAll: u.IsStaffViewer(),
 	}
 	if u.ClientID != nil {

@@ -57,7 +57,8 @@ func closeWith(conn *websocket.Conn, code int, text string) {
 func (h *Handler) Telemetry() fiber.Handler {
 	return websocket.New(func(conn *websocket.Conn) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		u, err := h.auth.UserFromAccess(ctx, conn.Query("token"))
+		token := conn.Query("token")
+		u, err := h.auth.UserFromAccess(ctx, token)
 		cancel()
 		if err != nil || u == nil {
 			closeWith(conn, 4001, "invalid token") // браузер обновит токен и переподключится
@@ -65,9 +66,9 @@ func (h *Handler) Telemetry() fiber.Handler {
 		}
 
 		var groups []string
-		if u.IsStaffViewer() {
+		if u.CanStreamAll() {
 			groups = []string{"all"}
-		} else if u.ClientID != nil {
+		} else if !u.IsCustomCRMRole() && u.ClientID != nil {
 			groups = []string{hub.ClientGroup(*u.ClientID)}
 		} else {
 			closeWith(conn, 4003, "no client")
@@ -114,6 +115,19 @@ func (h *Handler) Telemetry() fiber.Handler {
 					return
 				}
 			case payload := <-sub.C:
+				if u.IsCustomCRMRole() {
+					ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+					current, err := h.auth.UserFromAccess(ctx, token)
+					cancel()
+					if err != nil || current == nil {
+						closeWith(conn, 4001, "invalid token")
+						return
+					}
+					if !current.CanStreamAll() {
+						closeWith(conn, 4003, "monitoring access revoked")
+						return
+					}
+				}
 				_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
 				if err := conn.WriteMessage(websocket.TextMessage, payload); err != nil {
 					return

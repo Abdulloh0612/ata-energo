@@ -33,6 +33,7 @@ type sitesLiveCache struct {
 	at      time.Time
 	items   []siteLive
 	refresh time.Duration
+	filling chan struct{}
 }
 
 // RegisterSitesLive — GET /crm/sites/live: сводка текущих мощностей всех облачных объектов.
@@ -47,11 +48,10 @@ func RegisterSitesLive(router fiber.Router, pool *pgxpool.Pool, dy *services.Dey
 	// @Success 200 {array} map[string]interface{}
 	// @Router /crm/sites/live [get]
 	router.Get("/sites/live", middleware.StaffOnly(), func(c *fiber.Ctx) error {
-		if _, err := cachedSitesLive(pool, dy, vc); err != nil {
+		items, at, err := cache.snapshot(pool, dy, vc)
+		if err != nil {
 			return err
 		}
-		cache.mu.Lock()
-		defer cache.mu.Unlock()
 		c.Set("Cache-Control", "no-store")
 		// EMS-шлюзы (школа): опрос раз в минуту делает фоновый EMSService через туннель FRP, без логинов;
 		// здесь только читаем последнее сохранённое состояние.
@@ -61,7 +61,7 @@ func RegisterSitesLive(router fiber.Router, pool *pgxpool.Pool, dy *services.Dey
 			FROM ems_gateways WHERE is_active`).Scan(&ems); err != nil {
 			ems = []byte("[]")
 		}
-		return c.JSON(fiber.Map{"fetched_at": cache.at.UTC().Format(time.RFC3339), "items": cache.items, "ems": json.RawMessage(ems)})
+		return c.JSON(fiber.Map{"fetched_at": at.UTC().Format(time.RFC3339), "items": items, "ems": json.RawMessage(ems)})
 	})
 }
 
@@ -69,20 +69,47 @@ func RegisterSitesLive(router fiber.Router, pool *pgxpool.Pool, dy *services.Dey
 var liveCache = &sitesLiveCache{refresh: time.Minute}
 
 func cachedSitesLive(pool *pgxpool.Pool, dy *services.DeyeService, vc *services.ValueCloudsService) ([]siteLive, error) {
-	liveCache.mu.Lock()
-	defer liveCache.mu.Unlock()
-	if liveCache.items == nil || time.Since(liveCache.at) > liveCache.refresh {
-		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-		items, err := collectSitesLive(ctx, pool, dy, vc)
-		cancel()
-		if err != nil && liveCache.items == nil {
-			return nil, err
-		}
-		if err == nil {
-			liveCache.items, liveCache.at = items, time.Now()
-		}
+	items, _, err := liveCache.snapshot(pool, dy, vc)
+	return items, err
+}
+
+func (cache *sitesLiveCache) snapshot(pool *pgxpool.Pool, dy *services.DeyeService, vc *services.ValueCloudsService) ([]siteLive, time.Time, error) {
+	cache.mu.Lock()
+	for cache.items == nil && cache.filling != nil {
+		done := cache.filling
+		cache.mu.Unlock()
+		<-done
+		cache.mu.Lock()
 	}
-	return liveCache.items, nil
+
+	items, at := cache.items, cache.at
+	if cache.filling != nil || (items != nil && time.Since(at) <= cache.refresh) {
+		cache.mu.Unlock()
+		return items, at, nil
+	}
+
+	done := make(chan struct{})
+	cache.filling = done
+	cache.mu.Unlock()
+	refresh := func() ([]siteLive, time.Time, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer cancel()
+		fresh, err := collectSitesLive(ctx, pool, dy, vc)
+		fetchedAt := time.Now()
+		cache.mu.Lock()
+		defer cache.mu.Unlock()
+		if err == nil {
+			cache.items, cache.at = fresh, fetchedAt
+		}
+		cache.filling = nil
+		close(done)
+		return fresh, fetchedAt, err
+	}
+	if items != nil {
+		go refresh()
+		return items, at, nil
+	}
+	return refresh()
 }
 
 func collectSitesLive(ctx context.Context, pool *pgxpool.Pool, dy *services.DeyeService, vc *services.ValueCloudsService) ([]siteLive, error) {

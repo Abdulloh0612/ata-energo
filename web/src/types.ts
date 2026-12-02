@@ -17,7 +17,11 @@ export interface Grant {
   delete: boolean;
   own: boolean;
 }
+export type DataSection = "overview" | "clients" | "sites" | "devices" | "telemetry" | "alerts";
+export type DataGrant = Pick<Grant, "view" | "create" | "edit" | "delete">;
 export interface Access {
+  data_grants?: Partial<Record<DataSection, DataGrant>>;
+  live_stream?: boolean;
   requests: Grant;
   tasks: Grant;
   sections: Record<string, boolean>;

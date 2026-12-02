@@ -1,0 +1,2 @@
+ALTER TABLE crm_roles ADD COLUMN monitoring BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE crm_roles ALTER COLUMN monitoring SET DEFAULT false;

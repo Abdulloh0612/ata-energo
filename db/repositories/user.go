@@ -20,13 +20,14 @@ func NewUserRepo(pool *pgxpool.Pool) *UserRepo {
 }
 
 const userSelect = `SELECT u.id, u.username, u.password_hash, u.first_name, u.last_name, u.email, u.phone,
-	u.position, u.role, u.is_active, u.is_superuser, u.date_joined, u.last_login, c.id
-	FROM users u LEFT JOIN clients c ON c.user_id = u.id`
+	u.position, u.role, u.is_active, u.is_superuser, u.date_joined, u.last_login, c.id, coalesce(r.name, ''), coalesce(r.monitoring, false), r.data_grants
+	FROM users u LEFT JOIN clients c ON c.user_id = u.id
+	LEFT JOIN crm_roles r ON r.code = u.role`
 
 func scanUser(row rowScanner) (types.User, error) {
 	var u types.User
 	err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.FirstName, &u.LastName, &u.Email, &u.Phone,
-		&u.Position, &u.Role, &u.IsActive, &u.IsSuperuser, &u.DateJoined, &u.LastLogin, &u.ClientID)
+		&u.Position, &u.Role, &u.IsActive, &u.IsSuperuser, &u.DateJoined, &u.LastLogin, &u.ClientID, &u.CRMRoleName, &u.Monitoring, &u.DataGrants)
 	return u, err
 }
 

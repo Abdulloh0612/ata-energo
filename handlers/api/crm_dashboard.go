@@ -69,7 +69,9 @@ func registerDashboard(router fiber.Router, pool *pgxpool.Pool) {
 	// @Router /crm/active-alerts [get]
 	router.Get("/active-alerts", middleware.StaffOnly(), func(c *fiber.Ctx) error {
 		return crmJSON(c, pool, `SELECT coalesce(jsonb_agg(to_jsonb(q) ORDER BY created_at DESC),'[]'::jsonb) FROM (
-		  SELECT a.id,d.id AS device,d.device_id AS device_code,d.device_type,d.client_id,c.name AS client_name,
+		  SELECT a.id,CASE WHEN $2 THEN d.id END AS device,CASE WHEN $2 THEN d.device_id END AS device_code,
+		         CASE WHEN $2 THEN d.device_type END AS device_type,CASE WHEN $3 THEN d.client_id END AS client_id,
+		         CASE WHEN $3 THEN c.name END AS client_name,
 		         a.kind,a.text,a.created_at,a.is_read
 		  FROM devices d JOIN clients c ON c.id=d.client_id
 		  CROSS JOIN LATERAL (SELECT id,kind,text,created_at,is_read FROM alerts
@@ -77,14 +79,35 @@ func registerDashboard(router fiber.Router, pool *pgxpool.Pool) {
 		    ORDER BY created_at DESC,id DESC LIMIT 1) a
 		  WHERE d.status='offline' OR nullif(d.last_data->>'error','') IS NOT NULL
 		    OR (d.device_type='grid' AND jsonb_typeof(d.last_data->'voltage')='number' AND (d.last_data->>'voltage')::double precision<$1)
-		) q`, services.GridMinVoltage)
+		) q`, services.GridMinVoltage, middleware.GetUser(c).CanViewData("devices"), middleware.GetUser(c).CanViewData("clients"))
 	})
 	// @Summary Список исполнителей
 	// @Tags CRM
 	// @Security BearerAuth
 	// @Success 200 {array} map[string]interface{}
 	// @Router /crm/assignees [get]
-	router.Get("/assignees", middleware.StaffOnly(), func(c *fiber.Ctx) error {
+	router.Get("/assignees", func(c *fiber.Ctx) error {
+		u := middleware.GetUser(c)
+		if !u.IsStaffViewer() && !u.IsCustomCRMRole() {
+			return fiber.ErrForbidden
+		}
+		if u.IsCustomCRMRole() {
+			grants, err := roleGrants(c.UserContext(), pool, u.Role)
+			if err != nil {
+				return err
+			}
+			requests, tasks := grants["requests"], grants["tasks"]
+			if !requests.View && !tasks.View {
+				return fiber.ErrForbidden
+			}
+			if !requests.Assign && !tasks.Assign {
+				return crmJSON(c, pool, `SELECT coalesce(jsonb_agg(to_jsonb(s) ORDER BY last_name,first_name,username),'[]'::jsonb)
+					FROM (SELECT id,username,first_name,last_name,is_active FROM users
+						WHERE id=$1 OR EXISTS (SELECT 1 FROM crm_work WHERE assignee_id=users.id
+							AND CASE kind WHEN 'requests' THEN $2 AND NOT $3 WHEN 'tasks' THEN $4 AND NOT $5 ELSE false END)) s`,
+					u.ID, requests.View, requests.Own, tasks.View, tasks.Own)
+			}
+		}
 		return crmJSON(c, pool, `SELECT coalesce(jsonb_agg(to_jsonb(s) ORDER BY last_name,first_name,username),'[]'::jsonb)
 			FROM (SELECT id,username,first_name,last_name,is_active FROM users WHERE role<>'user') s`)
 	})

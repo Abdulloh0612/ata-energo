@@ -81,7 +81,7 @@ export function EmsAudit({ gatewayId }: { gatewayId: number }) {
                   <td>{r.username || "—"}<small>{r.ip}</small></td>
                   <td>{duration(r.started_at, r.last_at)}</td>
                   <td>{size(r.bytes)}</td>
-                  <td><button className="button" onClick={() => setPlay(r)}><Play size={15} /> Смотреть</button></td>
+                  <td><button className="btn" onClick={() => setPlay(r)}><Play size={15} /> Смотреть</button></td>
                 </tr>
               ))}
             </tbody>

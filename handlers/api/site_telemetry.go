@@ -1,16 +1,19 @@
 package api
 
 import (
-	"ata-energo/pkg/deye"
-	"ata-energo/services"
 	"context"
 	"errors"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"ata-energo/pkg/deye"
+	"ata-energo/services"
+
 	"github.com/gofiber/fiber/v2"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"strconv"
-	"strings"
-	"time"
 )
 
 // siteTelemetry reads catalog telemetry independently of local client ownership.
@@ -27,28 +30,30 @@ func siteTelemetry(c *fiber.Ctx, pool *pgxpool.Pool, service *services.DeyeServi
 	}
 	ctx, cancel := context.WithTimeout(c.UserContext(), 60*time.Second)
 	defer cancel()
-	warnings := []string{}
-	detail, detailErr := client.StationDetail(ctx, stationID)
-	if detailErr != nil {
-		warnings = append(warnings, "Не удалось получить паспорт станции")
-	}
 	var station *deye.Station
-	if detailErr == nil {
-		station = detail.Station
-	}
-	latest, latestErr := client.StationLatest(ctx, stationID)
-	if latestErr != nil {
-		warnings = append(warnings, "Не удалось получить показатели станции")
-		latest = nil
-	}
+	var latest *deye.StationLatestResponse
+	var detailErr, latestErr error
+	var stationRequests sync.WaitGroup
+	stationRequests.Add(2)
+	go func() {
+		defer stationRequests.Done()
+		detail, err := client.StationDetail(ctx, stationID)
+		detailErr = err
+		if err == nil {
+			station = detail.Station
+		}
+	}()
+	go func() {
+		defer stationRequests.Done()
+		latest, latestErr = client.StationLatest(ctx, stationID)
+	}()
+
+	var devicesErr error
 	items := []deye.DeviceListItem{}
 	for page := 1; ; page++ {
 		reply, err := client.StationDevices(ctx, deye.StationDeviceRequest{StationIDs: []int64{stationID}, Page: page, Size: 200})
 		if err != nil {
-			if latestErr != nil {
-				return deyeFail(c, err)
-			}
-			warnings = append(warnings, "Не удалось получить полный список оборудования")
+			devicesErr = err
 			break
 		}
 		items = append(items, reply.DeviceListItems...)
@@ -56,10 +61,13 @@ func siteTelemetry(c *fiber.Ctx, pool *pgxpool.Pool, service *services.DeyeServi
 			break
 		}
 		if page >= 500 {
+			cancel()
+			stationRequests.Wait()
 			return fiber.NewError(502, "Превышен предел страниц оборудования")
 		}
 	}
 	readings := []deye.DeviceLatestData{}
+	var readingsErr error
 	for start := 0; start < len(items); start += deye.MaxLatestBatch {
 		sns := []string{}
 		for _, item := range items[start:min(start+deye.MaxLatestBatch, len(items))] {
@@ -67,10 +75,28 @@ func siteTelemetry(c *fiber.Ctx, pool *pgxpool.Pool, service *services.DeyeServi
 		}
 		reply, err := client.DeviceLatest(ctx, deye.DeviceLatestRequest{DeviceList: sns})
 		if err != nil {
-			warnings = append(warnings, "Не удалось получить все измерения оборудования")
+			readingsErr = err
 			break
 		}
 		readings = append(readings, reply.DeviceDataList...)
+	}
+	stationRequests.Wait()
+	warnings := []string{}
+	if detailErr != nil {
+		warnings = append(warnings, "Не удалось получить паспорт станции")
+	}
+	if latestErr != nil {
+		warnings = append(warnings, "Не удалось получить показатели станции")
+		latest = nil
+	}
+	if devicesErr != nil {
+		if latestErr != nil {
+			return deyeFail(c, devicesErr)
+		}
+		warnings = append(warnings, "Не удалось получить полный список оборудования")
+	}
+	if readingsErr != nil {
+		warnings = append(warnings, "Не удалось получить все измерения оборудования")
 	}
 	var inverterFlow map[string]any
 	for i := range readings {

@@ -85,10 +85,20 @@ func New() (*Server, error) {
 	app.Get("/station-dashboard.html", func(c *fiber.Ctx) error {
 		return c.SendFile("web/dist/station-dashboard.html")
 	})
-	app.Static("/assets", "web/dist/assets", fiber.Static{MaxAge: 31536000})
+	app.Static("/assets", "web/dist/assets", fiber.Static{
+		Compress: true,
+		ModifyResponse: func(c *fiber.Ctx) error {
+			c.Vary(fiber.HeaderAcceptEncoding)
+			c.Set(fiber.HeaderCacheControl, "public, max-age=31536000, immutable")
+			return nil
+		},
+	})
 	// Файлы из web/public (Vite копирует их в корень dist): библиотека графиков дашборда станции,
 	// иконка и манифест. Без этих маршрутов они уходили в 404, и графики дашборда не рисовались.
-	app.Static("/vendor", "web/dist/vendor", fiber.Static{MaxAge: 86400})
+	app.Static("/vendor", "web/dist/vendor", fiber.Static{Compress: true, MaxAge: 86400, ModifyResponse: func(c *fiber.Ctx) error {
+		c.Vary(fiber.HeaderAcceptEncoding)
+		return nil
+	}})
 	app.Static("/brand", "web/dist/brand", fiber.Static{MaxAge: 86400}) // фирменный логотип AtaEnergo и иконки
 	app.Get("/favicon.svg", func(c *fiber.Ctx) error { return c.SendFile("web/dist/favicon.svg") })
 	app.Get("/manifest.webmanifest", func(c *fiber.Ctx) error {

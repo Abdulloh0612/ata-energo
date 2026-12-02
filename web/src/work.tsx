@@ -233,11 +233,12 @@ function Person({ id, data }: { id: number | null; data: Directory }) {
   );
 }
 
-function exportCSV(records: WorkItem[], data: Directory, kind: Kind) {
+function exportCSV(records: WorkItem[], data: Directory, kind: Kind | "work") {
   const rows = [
     [
       "Номер",
       "Название",
+      "Вид",
       "Статус",
       "Приоритет",
       "Клиент",
@@ -248,6 +249,7 @@ function exportCSV(records: WorkItem[], data: Directory, kind: Kind) {
     ...records.map((item) => [
       String(item.id),
       item.title,
+      names[item.kind].single,
       statuses[item.status],
       priorities[item.priority],
       clientName(item.client_id, data),
@@ -269,7 +271,7 @@ function exportCSV(records: WorkItem[], data: Directory, kind: Kind) {
   );
   const link = document.createElement("a");
   link.href = url;
-  link.download = names[kind].title + "-" + localDate(new Date()) + ".csv";
+  link.download = (kind === "work" ? "Заявки и задачи" : names[kind].title) + "-" + localDate(new Date()) + ".csv";
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
@@ -313,7 +315,7 @@ function WorkCard({
       }
     >
       <div className="work-card-top">
-        <span className="work-id">№ {item.id}</span>
+        <span className="work-id">{names[item.kind].single} · № {item.id}</span>
         <span className="work-priority">{priorities[item.priority]}</span>
         {drag && (
           <button
@@ -394,7 +396,7 @@ function Board({
   drag,
   move,
 }: ViewProps & {
-  drag: boolean;
+  drag: (item: WorkItem) => boolean;
   move: (item: WorkItem, status: Status) => void;
 }) {
   const sensors = useSensors(
@@ -408,7 +410,7 @@ function Board({
   function dropped({ active, over }: DragEndEvent) {
     const status = over?.id as Status;
     const item = rows.find((row) => row.id === active.id);
-    if (drag && statusCodes.includes(status) && item && item.status !== status)
+    if (item && drag(item) && statusCodes.includes(status) && item.status !== status)
       move(item, status);
   }
   return (
@@ -448,7 +450,7 @@ function Board({
               active={tab === status}
             >
               {items.map((item) => (
-                <WorkCard key={item.id} {...{ item, directory, open, drag }} />
+                <WorkCard key={item.id} {...{ item, directory, open }} drag={drag(item)} />
               ))}
             </WorkColumn>
           );
@@ -471,6 +473,9 @@ function WorkTable({ rows, directory, open }: ViewProps) {
           {row.original.title}
         </button>
       ),
+    },
+    {
+      header: "Вид", accessorKey: "kind", cell: ({ row }) => names[row.original.kind].single,
     },
     {
       header: "Статус",
@@ -755,7 +760,7 @@ type DrawerProps = {
   id: number | null;
   preset: { client: number | null; device: number | null };
   grants: Grant;
-  role: string;
+  canRelate: boolean;
   directory: Directory;
   onDismiss: () => void;
   onSave: (id: number) => void;
@@ -765,7 +770,7 @@ function WorkDrawer({
   id,
   preset,
   grants,
-  role,
+  canRelate,
   directory,
   onDismiss,
   onSave,
@@ -859,7 +864,6 @@ function WorkDrawer({
     }
     mutation.mutate("save");
   }
-  const canRelate = role !== "technician";
   const title = isNew ? name.fresh : detail.data?.title || name.single;
   return (
     <Dialog.Root
@@ -1156,32 +1160,43 @@ function WorkDrawer({
 }
 
 type URLPatch = Record<string, string | null>;
-export function WorkPage({ kind }: { kind: Kind }) {
+export function WorkPage() {
   const session = useSession();
   const me = session.me;
-  const grants = session.access?.[kind];
   const [params, setParams] = useSearchParams();
-  const path = "/crm/" + kind;
-  const items = useList<WorkItem[]>(path, !!grants?.view);
-  const clients = useList<Client[]>("/clients", !!grants?.view);
-  const devices = useList<Device[]>("/devices", !!grants?.view);
-  const staff = useList<Staff[]>("/crm/assignees", !!grants?.view);
+  const { access } = session;
+  const requests = useList<WorkItem[]>("/crm/requests", access.requests.view);
+  const tasks = useList<WorkItem[]>("/crm/tasks", access.tasks.view);
+  const queries = [...(access.requests.view ? [requests] : []), ...(access.tasks.view ? [tasks] : [])];
+  const records = [...(access.requests.view ? requests.data ?? [] : []), ...(access.tasks.view ? tasks.data ?? [] : [])]
+    .sort((a, b) => b.id - a.id);
+  const id = nullableID(params.get("id"));
+  const selected = records.find((item) => item.id === id);
+  const requestedKind = params.get("kind");
+  const kind: Kind = selected?.kind ?? (requestedKind === "requests" || requestedKind === "tasks"
+    ? requestedKind
+    : access.requests.view ? "requests" : "tasks");
+  const grants = access[kind];
+  const canView = access.requests.view || access.tasks.view;
+  const canSeeClients = session.access.sections.clients;
+  const canSeeDevices = session.access.sections.devices;
+  const clients = useList<Client[]>("/clients", canView && canSeeClients);
+  const devices = useList<Device[]>("/devices", canView && canSeeDevices);
+  const staff = useList<Staff[]>("/crm/assignees", canView);
   const directory = {
-    clients: clients.data || [],
-    devices: devices.data || [],
+    clients: canSeeClients ? clients.data ?? [] : [],
+    devices: canSeeDevices ? devices.data ?? [] : [],
     staff: staff.data || [],
   };
   const queryClient = useQueryClient();
   const [message, setMessage] = useState("");
-  const name = names[kind];
-  const id = nullableID(params.get("id"));
   const creating = params.get("new") === "1" && grants?.create;
   const view = params.get("view") || "board";
   const term = params.get("q") || "";
   const search = term.trim().toLocaleLowerCase("ru");
   const status = params.get("status") || "";
   const mine = params.get("mine") === "1";
-  const savedKey = "ata-work-filters-" + me?.id + "-" + kind;
+  const savedKey = "ata-work-filters-" + me?.id + "-work";
   const update = (patch: URLPatch, replace = false) => {
     setParams(
       (current) => {
@@ -1197,12 +1212,13 @@ export function WorkPage({ kind }: { kind: Kind }) {
   };
   const open = (itemID: number) => {
     setMessage("");
-    update({ id: String(itemID), new: null });
+    update({ id: String(itemID), kind: records.find((item) => item.id === itemID)?.kind ?? null, new: null });
   };
   const close = () =>
     update({ id: null, new: null, client: null, device: null }, true);
   const mutation = useMutation({
     mutationFn: async ({ item, next }: { item: WorkItem; next: Status }) => {
+      const path = "/crm/" + item.kind;
       const latest = await api<WorkItem>(path + "/" + item.id);
       return api<WorkItem>(path + "/" + item.id, {
         method: "PUT",
@@ -1210,20 +1226,21 @@ export function WorkPage({ kind }: { kind: Kind }) {
       });
     },
     onSuccess: (item) => {
+      const path = "/crm/" + item.kind;
       void queryClient.invalidateQueries({ queryKey: [path] });
       void queryClient.invalidateQueries({ queryKey: [path + "/" + item.id] });
       void queryClient.invalidateQueries({ queryKey: ["/crm/activity"] });
       setMessage("Статус обновлён");
     },
   });
-  if (!grants?.view)
+  if (!canView)
     return (
       <section className="work-page">
-        <h1>{name.title}</h1>
+        <h1>Заявки и задачи</h1>
         <p>Раздел недоступен.</p>
       </section>
     );
-  const rows = (items.data || []).filter(
+  const rows = records.filter(
     (item) =>
       (!status ||
         (status === "active"
@@ -1268,26 +1285,21 @@ export function WorkPage({ kind }: { kind: Kind }) {
   const views = [
     { code: "board", label: "Канбан", icon: Columns3 },
     { code: "table", label: "Таблица", icon: List },
-    ...(kind === "tasks"
-      ? [{ code: "calendar", label: "Календарь", icon: CalendarDays }]
-      : []),
+    { code: "calendar", label: "Календарь", icon: CalendarDays },
   ];
   return (
     <section className="work-page">
       <PageHead
-        title={name.title}
+        title="Заявки и задачи"
         action={
-          grants.create && (
-            <button
-              className="work-primary"
-              onClick={() =>
-                update({ new: "1", id: null, client: null, device: null })
-              }
-            >
-              <Plus size={16} />
-              {name.add}
-            </button>
-          )
+          <div className="actions">
+            {(["requests", "tasks"] as const).filter((type) => access[type].view && access[type].create).map((type) => (
+              <button key={type} className="work-primary"
+                onClick={() => update({ kind: type, new: "1", id: null, client: null, device: null })}>
+                <Plus size={16} /> {names[type].add}
+              </button>
+            ))}
+          </div>
         }
       />
       <div className="work-tools">
@@ -1305,7 +1317,7 @@ export function WorkPage({ kind }: { kind: Kind }) {
         </div>
         <button
           type="button"
-          onClick={() => exportCSV(rows, directory, kind)}
+          onClick={() => exportCSV(rows, directory, "work")}
           disabled={!rows.length}
         >
           <Download size={15} />
@@ -1385,44 +1397,37 @@ export function WorkPage({ kind }: { kind: Kind }) {
           }}
         />
       )}
-      {items.isError ? (
-        <Failure message={errorMessage(items.error)} retry={items.refetch} />
-      ) : items.isPending ? (
+      {queries.some((query) => query.isError) && (
+        <Failure message="Часть записей не удалось загрузить." retry={() => {
+          for (const query of queries) if (query.isError) void query.refetch();
+        }} />
+      )}
+      {!records.length && queries.some((query) => query.isPending) ? (
         <Loading />
       ) : !rows.length ? (
         <div className="work-fallback">
           <ClipboardList size={34} />
-          <h2>{items.data?.length ? "Совпадений нет" : name.empty}</h2>
-          {items.data?.length ? (
-            <button
-              onClick={() => update({ q: null, status: null, mine: null })}
-            >
-              Сбросить фильтры
-            </button>
-          ) : (
-            grants.create && (
-              <button onClick={() => update({ new: "1", id: null })}>
-                {name.add}
-              </button>
-            )
+          <h2>{records.length ? "Совпадений нет" : "Работ пока нет"}</h2>
+          {records.length > 0 && (
+            <button onClick={() => update({ q: null, status: null, mine: null })}>Сбросить фильтры</button>
           )}
         </div>
       ) : view === "table" ? (
         <WorkTable {...{ rows, directory, open }} />
-      ) : view === "calendar" && kind === "tasks" ? (
+      ) : view === "calendar" ? (
         <WorkCalendar {...{ rows, open }} />
       ) : (
         <Board
           {...{ rows, directory, open }}
-          drag={grants.edit && !mutation.isPending}
+          drag={(item) => access[item.kind].edit && !mutation.isPending}
           move={(item, next) => mutation.mutate({ item, next })}
         />
       )}
-      {(id || creating) && (
+      {grants.view && (creating || id && (selected || requestedKind || queries.every((query) => !query.isPending))) && (
         <WorkDrawer
           key={kind + "-" + (id ?? "new")}
           {...{ kind, id, grants, directory }}
-          role={me?.role || ""}
+          canRelate={me.role !== "technician" && canSeeClients && canSeeDevices}
           preset={{
             client: nullableID(params.get("client")),
             device: nullableID(params.get("device")),
@@ -1430,7 +1435,7 @@ export function WorkPage({ kind }: { kind: Kind }) {
           onDismiss={close}
           onSave={(saved) =>
             update(
-              { id: String(saved), new: null, client: null, device: null },
+              { id: String(saved), new: null, client: null, device: null, status: null, mine: null, q: null },
               true,
             )
           }

@@ -17,10 +17,12 @@ import (
 )
 
 type crmRole struct {
-	Code   string                `json:"code"`
-	Name   string                `json:"name"`
-	System bool                  `json:"system"`
-	Grants map[string]workAccess `json:"grants"`
+	Code       string                `json:"code"`
+	Name       string                `json:"name"`
+	System     bool                  `json:"system"`
+	Monitoring bool                  `json:"monitoring"`
+	DataGrants types.DataGrants      `json:"data_grants"`
+	Grants     map[string]workAccess `json:"grants"`
 }
 
 func defaultGrants(role string) map[string]workAccess {
@@ -60,10 +62,15 @@ func registerRoles(router fiber.Router, pool *pgxpool.Pool) {
 			return err
 		}
 		u := middleware.GetUser(c)
+		data := u.EffectiveDataGrants()
+		sections := fiber.Map{"overview": false, "clients": false, "sites": false,
+			"devices": false, "telemetry": false, "alerts": false, "requests": grants["requests"].View, "tasks": grants["tasks"].View,
+			"integrations": u.IsManager(), "admin": u.IsManager()}
+		for section, grant := range data {
+			sections[section] = grant.View
+		}
 		return c.JSON(fiber.Map{"requests": grants["requests"], "tasks": grants["tasks"],
-			"sections": fiber.Map{"overview": u.IsStaffViewer(), "clients": u.IsStaffViewer(), "sites": u.IsStaffViewer(),
-				"devices": u.IsStaffViewer(), "alerts": u.IsStaffViewer(), "requests": grants["requests"].View,
-				"tasks": grants["tasks"].View, "integrations": u.IsManager(), "admin": u.IsManager()}})
+			"data_grants": data, "live_stream": u.CanStreamAll(), "sections": sections})
 	})
 	roles := router.Group("/roles", middleware.AdminOnly())
 	// @Summary Роли сотрудников
@@ -72,7 +79,7 @@ func registerRoles(router fiber.Router, pool *pgxpool.Pool) {
 	// @Success 200 {array} crmRole
 	// @Router /crm/roles [get]
 	roles.Get("/", func(c *fiber.Ctx) error {
-		rows, err := pool.Query(c.UserContext(), `SELECT code,name,system,grants FROM crm_roles WHERE code<>'user' ORDER BY system DESC,name`)
+		rows, err := pool.Query(c.UserContext(), `SELECT code,name,system,monitoring,grants,data_grants FROM crm_roles WHERE code<>'user' ORDER BY system DESC,name`)
 		if err != nil {
 			return err
 		}
@@ -81,13 +88,16 @@ func registerRoles(router fiber.Router, pool *pgxpool.Pool) {
 		for rows.Next() {
 			var r crmRole
 			var data []byte
-			if err := rows.Scan(&r.Code, &r.Name, &r.System, &data); err != nil {
+			if err := rows.Scan(&r.Code, &r.Name, &r.System, &r.Monitoring, &data, &r.DataGrants); err != nil {
 				return err
 			}
 			if len(data) == 0 {
 				r.Grants = defaultGrants(r.Code)
 			} else if err := json.Unmarshal(data, &r.Grants); err != nil {
 				return err
+			}
+			if r.DataGrants == nil {
+				r.DataGrants = types.DefaultDataGrants(r.Code, r.Monitoring)
 			}
 			list = append(list, r)
 		}
@@ -134,10 +144,15 @@ func registerRoles(router fiber.Router, pool *pgxpool.Pool) {
 }
 
 func saveCRMRole(c *fiber.Ctx, pool *pgxpool.Pool, create bool) error {
-	var role crmRole
-	if err := c.BodyParser(&role); err != nil {
+	var input struct {
+		crmRole
+		Monitoring *bool `json:"monitoring"`
+	}
+	if err := c.BodyParser(&input); err != nil {
 		return fiber.ErrBadRequest
 	}
+	role := input.crmRole
+	role.Monitoring = input.Monitoring != nil && *input.Monitoring
 	role.Name = strings.TrimSpace(role.Name)
 	if role.Name == "" || len([]rune(role.Name)) > 80 {
 		return fiber.NewError(400, "Укажите название роли, до 80 символов")
@@ -151,6 +166,26 @@ func saveCRMRole(c *fiber.Ctx, pool *pgxpool.Pool, create bool) error {
 			return fiber.NewError(400, "Действия требуют разрешения на просмотр, назначение требует права на создание или редактирование")
 		}
 	}
+	if role.DataGrants != nil {
+		for section, grant := range role.DataGrants {
+			switch section {
+			case "clients", "sites", "devices":
+			case "alerts":
+				if grant.Create || grant.Delete {
+					return fiber.ErrBadRequest
+				}
+			case "overview", "telemetry":
+				if grant.Create || grant.Edit || grant.Delete {
+					return fiber.ErrBadRequest
+				}
+			default:
+				return fiber.ErrBadRequest
+			}
+			if !grant.View && (grant.Create || grant.Edit || grant.Delete) {
+				return fiber.NewError(400, "Для действий включите просмотр раздела")
+			}
+		}
+	}
 	data, err := json.Marshal(role.Grants)
 	if err != nil {
 		return err
@@ -159,12 +194,16 @@ func saveCRMRole(c *fiber.Ctx, pool *pgxpool.Pool, create bool) error {
 		if !customRoleCode.MatchString(role.Code) {
 			return fiber.NewError(400, "Код должен начинаться с crm_ и содержать строчные латинские буквы, цифры или подчёркивание")
 		}
-		if _, err = pool.Exec(c.UserContext(), `INSERT INTO crm_roles(code,name,system,grants) VALUES($1,$2,false,$3::jsonb)`, role.Code, role.Name, data); err != nil {
+		if _, err = pool.Exec(c.UserContext(), `INSERT INTO crm_roles(code,name,system,grants,monitoring,data_grants) VALUES($1,$2,false,$3::jsonb,$4,$5)`, role.Code, role.Name, data, role.Monitoring, role.DataGrants); err != nil {
 			var pgErr *pgconn.PgError
 			if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 				return fiber.NewError(409, "Этот код роли уже используется")
 			}
 			return err
+		}
+		role.System = false
+		if role.DataGrants == nil {
+			role.DataGrants = types.DefaultDataGrants(role.Code, role.Monitoring)
 		}
 		return c.Status(201).JSON(role)
 	}
@@ -172,12 +211,18 @@ func saveCRMRole(c *fiber.Ctx, pool *pgxpool.Pool, create bool) error {
 	if role.Code == types.RoleAdmin || role.Code == types.RoleUser {
 		return fiber.ErrForbidden
 	}
-	tag, err := pool.Exec(c.UserContext(), `UPDATE crm_roles SET name=$2,grants=$3::jsonb WHERE code=$1`, role.Code, role.Name, data)
+	err = pool.QueryRow(c.UserContext(), `UPDATE crm_roles
+		SET name=$2,grants=$3::jsonb,monitoring=CASE WHEN system THEN monitoring ELSE coalesce($4, monitoring) END,
+		data_grants=CASE WHEN system THEN data_grants ELSE coalesce($5::jsonb, data_grants) END
+		WHERE code=$1 RETURNING system,monitoring,data_grants`, role.Code, role.Name, data, input.Monitoring, role.DataGrants).Scan(&role.System, &role.Monitoring, &role.DataGrants)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fiber.ErrNotFound
+	}
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 {
-		return fiber.ErrNotFound
+	if role.DataGrants == nil {
+		role.DataGrants = types.DefaultDataGrants(role.Code, role.Monitoring)
 	}
 	return c.JSON(role)
 }
