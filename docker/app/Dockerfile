@@ -49,11 +49,14 @@ COPY services/ ./services/
 COPY types/ ./types/
 COPY config/ ./config/
 
+# Limit compiler memory for the large generated Anthropic SDK package.
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
+    sdk_gcflags='github.com/anthropics/anthropic-sdk-go/v2=-c=1 -l -dwarf=false' && \
     mkdir -p /out/bin && \
-    go build -ldflags='-s -w' -o /out/server_process . && \
-    go build -ldflags='-s -w' -o /out/bin/ ./cmd/seed ./cmd/seeddata ./cmd/createagent ./cmd/worker ./cmd/hashpass
+    go build -gcflags="$sdk_gcflags" -ldflags='-s -w' -o /out/server_process . && \
+    go build -gcflags="$sdk_gcflags" -ldflags='-s -w' -o /out/bin/ \
+      ./cmd/seed ./cmd/seeddata ./cmd/createagent ./cmd/worker ./cmd/hashpass
 
 FROM build-tools AS backend-true
 
