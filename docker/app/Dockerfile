@@ -1,3 +1,5 @@
+ARG USE_PREBUILT=false
+
 FROM golang:1.25 AS local
 
 WORKDIR /usr/src/app
@@ -14,22 +16,28 @@ COPY . .
 
 CMD ["air"]
 
-FROM golang:1.25 AS builder
+FROM node:22-alpine AS frontend
+WORKDIR /ui
+COPY web/package*.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+COPY web/ ./
+RUN NODE_OPTIONS=--max-old-space-size=768 RAYON_NUM_THREADS=2 GOMAXPROCS=2 npm run build
+
+FROM golang:1.25 AS build-tools
 
 WORKDIR /usr/src/app
 
-# Install migrate tool
-RUN CGO_ENABLED=0 GOOS=linux go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@v4.17.0
+ENV CGO_ENABLED=0 GOOS=linux GOFLAGS=-p=1 GOMAXPROCS=2 GOGC=50 GOMEMLIMIT=512MiB
 
-# Copy and download dependencies first for better layer caching
-COPY go.mod go.sum ./
-RUN go mod download
+# Finish the frontend before starting Go compilation to limit peak memory.
+COPY --from=frontend /ui/dist ./web/dist
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    go install -tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate@v4.17.0
 
-# Create necessary directories
-RUN mkdir -p /usr/src/app/tmp/bin
+FROM build-tools AS backend-false
 
-# Only Go sources invalidate the server build.
-COPY main.go ./
+COPY go.mod go.sum main.go ./
 COPY cmd/ ./cmd/
 COPY db/ ./db/
 COPY docs/ ./docs/
@@ -41,17 +49,18 @@ COPY services/ ./services/
 COPY types/ ./types/
 COPY config/ ./config/
 
-# На маломощном сервере можно собрать бинарники заранее и включить USE_PREBUILT.
-ARG USE_PREBUILT=false
-COPY prebuilt/ ./prebuilt/
-RUN if [ "$USE_PREBUILT" = "true" ]; then       cp prebuilt/server_process /usr/src/app/tmp/server_process && cp prebuilt/bin/* /usr/src/app/tmp/bin/;     else       CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /usr/src/app/tmp/server_process ./main.go &&       CGO_ENABLED=0 GOOS=linux go build -o /usr/src/app/tmp/bin/ ./cmd/seed ./cmd/seeddata ./cmd/createagent ./cmd/worker ./cmd/hashpass;     fi
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    mkdir -p /out/bin && \
+    go build -ldflags='-s -w' -o /out/server_process . && \
+    go build -ldflags='-s -w' -o /out/bin/ ./cmd/seed ./cmd/seeddata ./cmd/createagent ./cmd/worker ./cmd/hashpass
 
-FROM node:22-alpine AS frontend
-WORKDIR /ui
-COPY web/package*.json ./
-RUN npm ci
-COPY web/ ./
-RUN npm run build
+FROM build-tools AS backend-true
+
+COPY prebuilt/server_process /out/server_process
+COPY prebuilt/bin/ /out/bin/
+
+FROM backend-${USE_PREBUILT} AS builder
 
 FROM alpine:3.19 AS production
 
@@ -68,15 +77,15 @@ COPY docker/app/entrypoint.sh /usr/bin/app/entrypoint.sh
 RUN sed -i 's/\r$//' /usr/bin/app/entrypoint.sh /usr/bin/app/health-check.sh && \
     chmod +x /usr/bin/app/entrypoint.sh /usr/bin/app/health-check.sh
 
-COPY --from=frontend /ui/dist ./web/dist
+COPY --from=builder /usr/src/app/web/dist ./web/dist
 COPY db/migrations /usr/bin/app/db/migrations
 
 # Copy server executable and migrate tool
-COPY --from=builder --chmod=755 /usr/src/app/tmp/server_process /usr/bin/app/server_process
+COPY --from=builder --chmod=755 /out/server_process /usr/bin/app/server_process
 COPY --from=builder --chmod=755 /go/bin/migrate /usr/bin/migrate
 
 # Copy command executables
-COPY --from=builder --chmod=755 /usr/src/app/tmp/bin/ /usr/bin/app/cmd/
+COPY --from=builder --chmod=755 /out/bin/ /usr/bin/app/cmd/
 
 ENV SERVER_PORT=8000
 

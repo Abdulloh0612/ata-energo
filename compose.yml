@@ -13,6 +13,8 @@ services:
       context: .
       dockerfile: ./docker/app/Dockerfile
       target: production
+      args:
+        USE_PREBUILT: "${USE_PREBUILT:-false}"
     container_name: ata-energo
     restart: always
     env_file:
@@ -21,6 +23,7 @@ services:
       # адреса сервисов внутри сети compose (перекрывают значения из .env)
       DATABASE_URL: postgres://${POSTGRES_USER:-ata}:${POSTGRES_PASSWORD:-ata}@database:5432/${POSTGRES_DB:-ata_energo}?sslmode=disable
       REDIS_URL: cache:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       MQTT_HOST: mqtt
       MQTT_PORT: "1883"
       TZ: ${TIME_ZONE:-Asia/Bishkek}
@@ -31,9 +34,10 @@ services:
       database:
         condition: service_healthy
       cache:
-        condition: service_started
+        condition: service_healthy
       mqtt:
         condition: service_started
+    mem_limit: 512m
     networks:
       - ata-energo-network
 
@@ -46,6 +50,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ata}
       POSTGRES_DB: ${POSTGRES_DB:-ata_energo}
       TZ: ${TIME_ZONE:-Asia/Bishkek}
+      PGTZ: ${TIME_ZONE:-Asia/Bishkek}
     volumes:
       - postgres-data-main:/var/lib/postgresql/data
     healthcheck:
@@ -53,6 +58,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+    mem_limit: 512m
     networks:
       - ata-energo-network
 
@@ -60,6 +66,30 @@ services:
     image: redis:7-alpine
     container_name: ata-energo-redis
     restart: always
+    command:
+      - sh
+      - -ec
+      - |
+        set -- redis-server --appendonly yes
+        if [ -n "$${REDIS_PASSWORD}" ]; then
+          set -- "$$@" --requirepass "$${REDIS_PASSWORD}"
+        fi
+        exec docker-entrypoint.sh "$$@"
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      TZ: ${TIME_ZONE:-Asia/Bishkek}
+    volumes:
+      - redis-data-main:/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          if [ -n "$${REDIS_PASSWORD}" ]; then export REDISCLI_AUTH="$${REDIS_PASSWORD}"; fi;
+          redis-cli ping | grep -qx PONG
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 192m
     networks:
       - ata-energo-network
 
@@ -67,15 +97,22 @@ services:
   mqtt:
     image: eclipse-mosquitto:2
     container_name: ata-energo-mqtt
-    command: mosquitto -c /mosquitto-no-auth.conf
     restart: always
     ports:
       - "1883:1883"
+    volumes:
+      - ./docker/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto-data:/mosquitto/data
+      - mosquitto-log:/mosquitto/log
+    mem_limit: 128m
     networks:
       - ata-energo-network
 
 volumes:
   postgres-data-main:
+  redis-data-main:
+  mosquitto-data:
+  mosquitto-log:
 
 networks:
   ata-energo-network:   # compose создаёт сам, не external
