@@ -51,6 +51,7 @@
   padding: 0.85rem 1rem;
 }
 .role-row + .role-row { border-top: 1px solid var(--border); }
+.admin-row-actions { gap: 0.5rem; flex-wrap: wrap; }
 .role-identity strong { overflow-wrap: anywhere; font-size: 0.9rem; }
 .role-icon {
   display: grid;
@@ -115,7 +116,7 @@
 @media (max-width: 900px) {
   .role-row { grid-template-columns: minmax(0, 1fr) auto; gap: 0.7rem; }
   .role-summary { grid-row: 2; grid-column: 1 / -1; }
-  .role-row > button { grid-row: 1; grid-column: 2; }
+  .role-row .admin-row-actions { grid-row: 1; grid-column: 2; }
 }
 
 .role-data { display: grid; gap: 0.65rem; }

@@ -16,7 +16,6 @@ import {
   Check,
   ChevronDown,
   ClipboardList,
-  Cpu,
   LogOut,
   Menu as MenuIcon,
   PanelLeftClose,
@@ -85,7 +84,6 @@ const nav = [
   { key: "overview", to: "/", label: "Обзор", icon: Sun },
   { key: "clients", to: "/clients", label: "Клиенты", icon: Users },
   { key: "sites", to: "/sites", label: "Объекты", icon: House },
-  { key: "devices", to: "/devices", label: "Оборудование", icon: Cpu },
   { key: "telemetry", to: "/telemetry", label: "Телеметрия", icon: ChartNoAxesCombined },
   { key: "alerts", to: "/alerts", label: "Аварии", icon: TriangleAlert },
   { key: "work", to: "/work", label: "Заявки и задачи", icon: ClipboardList },
@@ -356,12 +354,13 @@ function Shell() {
   }, [access, customer, navigate]);
   const page =
     nav.find((n) => n.to !== "/" && loc.pathname.startsWith(n.to)) ?? nav[0];
+  const pageLabel = loc.pathname.startsWith("/devices/") ? "Оборудование" : page.label;
   useEffect(() => {
     document.title =
-      (customer ? "Личный кабинет" : page.label) + " · Ата Энерго";
-  }, [customer, page.label]);
+      (customer ? "Личный кабинет" : pageLabel) + " · Ата Энерго";
+  }, [customer, pageLabel]);
   const groups = [
-    { title: "Мониторинг", keys: ["overview", "sites", "devices", "telemetry", "alerts"] },
+    { title: "Мониторинг", keys: ["overview", "sites", "telemetry", "alerts"] },
     { title: "Работа", keys: ["clients", "work", "stock"] },
     { title: "Настройки", keys: ["integrations", "ems", "admin"] },
   ];
@@ -425,7 +424,7 @@ function Shell() {
                 <MenuIcon />
               </button>
               <span className="crumb">
-                <b>{page.label}</b>
+                <b>{pageLabel}</b>
               </span>
             </>
           )}
@@ -478,7 +477,7 @@ function Shell() {
                     </section>
                   }
                 />
-                {(["clients", "sites", "devices"] as const).map(
+                {(["clients", "sites"] as const).map(
                   (s) =>
                     access.sections[s] && (
                       <Route
@@ -487,6 +486,10 @@ function Shell() {
                         element={<Inventory key={s} section={s} />}
                       />
                     ),
+                )}
+                <Route path="/devices" element={<Navigate replace to={access.sections.sites ? "/sites" : "/"} />} />
+                {access.sections.devices && (
+                  <Route path="/devices/:id" element={<Inventory section="devices" />} />
                 )}
                 {access.sections.telemetry && (
                   <Route path="/telemetry" element={<Telemetry />} />

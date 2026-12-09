@@ -267,6 +267,9 @@
         gap: 16px;
         margin-top: 16px;
       }
+      .bottom-grid.daily-only {
+        grid-template-columns: minmax(0, 1fr);
+      }
       .card {
         min-width: 0;
         background: var(--card);
@@ -1500,6 +1503,7 @@
         }),
       };
       const crm = new URLSearchParams(location.search).get("source") === "crm";
+      let wattSeekPreview;
       const $ = function (id) {
         return document.getElementById(id);
       };
@@ -1616,7 +1620,7 @@
       function loadCharts() {
         if (chartScript || window.echarts) return;
         chartScript = document.createElement("script");
-        chartScript.src = "/vendor/echarts.min.js";
+        chartScript.src = "./vendor/echarts.min.js";
         chartScript.onload = function () {
           if (activeTab === "overview")
             ["solar", "power", "history"].forEach(renderBlock);
@@ -1788,7 +1792,7 @@
                 : station?.provider_code === "local"
                   ? "Локальный мониторинг"
                   : station?.provider_code || "—"
-              : "Демо-данные",
+              : wattSeekPreview ? "Снимок WattSeek из HAR" : "Демо-данные",
           ],
           ["Последнее обновление", station?.updated],
         ];
@@ -1814,7 +1818,7 @@
         $("daily-production").textContent = number(summary.daily);
         if (!crm) {
           $("weather").textContent = summary.weather == null ? "—" : number(summary.weather, 0) + " °C";
-          $("weather-description").textContent = "Демо-данные";
+          $("weather-description").textContent = wattSeekPreview ? "Снимок из HAR" : "Демо-данные";
         }
       }
       function renderDevices() {
@@ -1989,12 +1993,16 @@
               ["50%", "26%"],
               ["50%", "76%"],
             ];
+        const wattseek = station?.provider_code === "wattseek";
+        const ownEnergy = typeof data.consumption === "number" && typeof data.purchased === "number"
+          ? Math.max(0, data.consumption - data.purchased)
+          : null;
         const pies = [
           {
             name: "Потребление",
             total: data.consumption,
             items: [
-              ["СЭС", data.pvUsed, "green"],
+              wattseek ? ["Собственная энергия", ownEnergy, "green"] : ["СЭС", data.pvUsed, "green"],
               ["Импорт", data.purchased, "import"],
               ["Разряд", data.discharge, "discharge"],
             ],
@@ -2003,7 +2011,7 @@
             name: "СЭС",
             total: data.production,
             items: [
-              ["Потребление", data.pvUsed, "consumption"],
+              [wattseek ? "Собственное использование" : "Потребление", data.pvUsed, "consumption"],
               ["Заряд", data.charge, "charge"],
               ["Экспорт", data.feedIn, "export"],
             ],
@@ -2144,6 +2152,12 @@
       }
       function renderPowerProfile() {
         const rows = state.power || [];
+        const dailyOnly = station?.provider_code === "wattseek";
+        const series = dailyOnly
+          ? powerSeries.filter(function (s) {
+              return rows.some(function (r) { return typeof r[s[0]] === "number"; });
+            })
+          : powerSeries;
         const has = rows.some(function (r) {
           return powerSeries.some(function (s) {
             return typeof r[s[0]] === "number";
@@ -2151,7 +2165,7 @@
         });
         showEmpty("power-chart", "power-empty", !has);
         $("export-power").disabled = !has;
-        makeLegend("power-legend", powerSeries, "power-chart");
+        makeLegend("power-legend", series, "power-chart");
         if (!has) return;
         const chart = initChart("power-chart");
         if (!chart) return;
@@ -2167,7 +2181,7 @@
         const min = Math.min(
           -0.6,
           ...rows.map(function (r) {
-            return r.battery || 0;
+            return Math.min(r.battery || 0, dailyOnly ? r.grid || 0 : 0);
           }),
         );
         chart.setOption(
@@ -2255,7 +2269,7 @@
                 showDataShadow: false,
               },
             ],
-            series: powerSeries.map(function (s) {
+            series: series.map(function (s) {
               return {
                 name: s[1],
                 type: "line",
@@ -2381,7 +2395,7 @@
           container = $(context + "-controls");
         container.replaceChildren();
         container.className = "controls";
-        if (context !== "power") {
+        if (p.mode !== "D") {
           const group = document.createElement("div");
           group.className = "period-switch";
           group.setAttribute("aria-label", "Период");
@@ -2477,6 +2491,7 @@
         else renderHistory();
       }
       function requestData(context) {
+        if (context === "history" && $("history-card").hidden) return;
         const id = ++requestNumber;
         pendingRequests[context] = id;
         setBusy(context, true);
@@ -2489,7 +2504,10 @@
           return;
         }
         setTimeout(function () {
-          if (context === "solar") state.solar = mockBalance();
+          if (wattSeekPreview) {
+            const snapshot = periods[context].date === wattSeekPreview.date ? wattSeekPreview : null;
+            state[context] = context === "solar" ? snapshot?.balance ?? null : snapshot?.power ?? [];
+          } else if (context === "solar") state.solar = mockBalance();
           else if (context === "history")
             state.history = mockPeriodRows(context);
           else
@@ -2719,6 +2737,10 @@
                 );
             });
           if (changed) {
+            const dailyOnly = station.provider_code === "wattseek";
+            $("history-card").hidden = dailyOnly;
+            $("history-card").parentElement.classList.toggle("daily-only", dailyOnly);
+            periods.solar.mode = dailyOnly ? "D" : "M";
             historyNeedsLoad = true;
             state.solar = null;
             state.power = [];
@@ -2788,7 +2810,28 @@
         setBusy("flow", true);
         $("download-html").textContent = "Открыть отдельно";
         send("ready");
+      } else if (location.protocol === "file:") {
+        const script = document.createElement("script");
+        script.src = "../../tmp/wattseek-preview.js";
+        script.onload = function () {
+          wattSeekPreview = window.wattSeekPreview;
+          if (wattSeekPreview) {
+            station = wattSeekPreview.station;
+            stations = [station];
+            nowDate = wattSeekPreview.date;
+            periods.solar = { mode: "D", date: nowDate };
+            periods.power.date = nowDate;
+            $("history-card").hidden = true;
+            $("history-card").parentElement.classList.add("daily-only");
+          }
+          startStandalone();
+        };
+        script.onerror = startStandalone;
+        document.head.append(script);
       } else {
+        startStandalone();
+      }
+      function startStandalone() {
         loadCharts();
         renderHeader();
         ["solar", "history", "power"].forEach(function (c) {

@@ -70,6 +70,7 @@ function scopeLabel(grant: Grant) {
 
 export function RoleEditor({ roles }: { roles: Role[] }) {
   const [editor, setEditor] = useState<{ draft: Role; create: boolean }>();
+  const [deleting, setDeleting] = useState<Role>();
   const save = useMutation({
     mutationFn: ({ draft, create }: { draft: Role; create: boolean }) =>
       api<Role>(create ? "/crm/roles" : "/crm/roles/" + draft.code, {
@@ -85,6 +86,15 @@ export function RoleEditor({ roles }: { roles: Role[] }) {
       void cache.invalidateQueries({ queryKey: ["/users?staff=1"] });
       setEditor(undefined);
       toast("Роль сохранена");
+    },
+  });
+  const remove = useMutation({
+    mutationFn: (code: string) => api<void>("/crm/roles/" + encodeURIComponent(code), { method: "DELETE" }),
+    onSuccess: (_, code) => {
+      cache.setQueryData<Role[]>(["/crm/roles"], (previous) => previous?.filter((role) => role.code !== code));
+      void cache.invalidateQueries({ queryKey: ["/crm/roles"] });
+      setDeleting(undefined);
+      toast("Роль удалена");
     },
   });
 
@@ -142,10 +152,20 @@ export function RoleEditor({ roles }: { roles: Role[] }) {
                       <div key={key}><dt>{title}</dt><dd>{scopeLabel(role.grants[key])}</dd></div>
                     ))}
                   </dl>
-                  <button className="btn" onClick={() => open(role)} aria-label={(role.system ? "Права роли " : "Настроить роль ") + role.name}>
-                    {role.system ? <Eye size={15} /> : <Pencil size={15} />}
-                    {role.system ? "Права" : "Настроить"}
-                  </button>
+                  <div className="row admin-row-actions">
+                    <button className="btn" onClick={() => open(role)} aria-label={(role.system ? "Права роли " : "Настроить роль ") + role.name}>
+                      {role.system ? <Eye size={15} /> : <Pencil size={15} />}
+                      {role.system ? "Права" : "Настроить"}
+                    </button>
+                    {!role.system && (
+                      <button className="btn danger" aria-label={"Удалить роль " + role.name} onClick={() => {
+                        remove.reset();
+                        setDeleting(role);
+                      }}>
+                        Удалить
+                      </button>
+                    )}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -248,6 +268,18 @@ export function RoleEditor({ roles }: { roles: Role[] }) {
             </footer>
           </form>
         )}
+      </Modal>
+      <Modal title="Удалить роль" open={!!deleting} onClose={() => { if (!remove.isPending) setDeleting(undefined); }}>
+        {deleting && <div className="stack">
+          <p>Удалить роль «{deleting.name}»? Если она назначена сотрудникам, сначала выберите для них другую роль.</p>
+          {remove.isError && <Failure message={remove.error.message} />}
+          <div className="row">
+            <button className="btn" disabled={remove.isPending} onClick={() => setDeleting(undefined)}>Отмена</button>
+            <button className="btn danger" disabled={remove.isPending} onClick={() => remove.mutate(deleting.code)}>
+              {remove.isPending ? "Удаление…" : "Удалить роль"}
+            </button>
+          </div>
+        </div>}
       </Modal>
     </section>
   );

@@ -359,18 +359,20 @@ function Subhead({
   title,
   meta,
   action,
+  back,
 }: {
   section: Section;
   title: string;
   meta?: ReactNode;
   action?: ReactNode;
+  back?: { to: string; label: string };
 }) {
   return (
     <header className="inv-page-head">
       <div>
-        <Link className="inv-back" to={"/" + section}>
+        <Link className="inv-back" to={back?.to ?? "/" + section}>
           <ArrowLeft size={14} />
-          {names[section]}
+          {back?.label ?? names[section]}
         </Link>
         <h1>{title}</h1>
         {meta && <div className="inv-head-meta">{meta}</div>}
@@ -703,6 +705,29 @@ function matches(needle: string | null, values: (string | null | undefined)[]) {
     !clean || values.some((s) => s?.toLocaleLowerCase("ru").includes(clean))
   );
 }
+function clientPhone(value: string) {
+  const raw = value.trim();
+  const digits = raw.replace(/\D/g, "");
+  if (/^[+\d\s().-]+$/.test(raw)) {
+    const kyrgyz = /^(?:996|0)(\d{3})(\d{2})(\d{2})(\d{2})$/.exec(digits);
+    if (kyrgyz) {
+      const [, prefix, first, second, third] = kyrgyz;
+      return { label: `+996 ${prefix} ${first}-${second}-${third}`, dial: `+996${prefix}${first}${second}${third}` };
+    }
+    const plusSeven = /^7(\d{3})(\d{3})(\d{2})(\d{2})$/.exec(digits);
+    if (plusSeven) {
+      const [, prefix, first, second, third] = plusSeven;
+      return { label: `+7 (${prefix}) ${first}-${second}-${third}`, dial: `+7${prefix}${first}${second}${third}` };
+    }
+  }
+  return { label: raw, dial: raw };
+}
+
+function ClientPhone({ value, empty = "—" }: { value: string; empty?: string }) {
+  const { label, dial } = clientPhone(value);
+  return label ? <a className="inv-phone" href={"tel:" + dial}>{label}</a> : empty;
+}
+
 function sourceOptions(sites: Site[]): [string, string][] {
   return Array.from(
     new Map(sites.map((s) => [s.provider_code, siteProvider(s)])),
@@ -881,21 +906,43 @@ function ClientList() {
   const { me, access } = useSession();
   const [params, setParams] = useSearchParams();
   const [creating, setCreating] = useState(false);
-  const clients = useList<Client[]>("/clients");
-  const sites = useList<Site[]>("/crm/sites", access.sections.sites);
+  const clients = useList<Client[]>("/clients", true, 30000);
+  const sites = useList<Site[]>("/crm/sites", access.sections.sites, 60000);
   const alerts = useList<Alert[]>("/crm/active-alerts", access.sections.alerts, 30000);
-  const allSites = sites.data || [];
+  const allSites = access.sections.sites ? (sites.data ?? []).filter((s) => !s.archived) : [];
   const alerted = new Set((alerts.data || []).map((a) => a.client_id));
-  const ownSites = (client: Client) =>
-    allSites.filter((s) => s.client_id === client.id);
-  const rows = (clients.data || []).filter(
-    (c) =>
-      matches(params.get("q"), [c.name, c.phone, c.username, c.address]) &&
+  const sitesByClient = new Map<number, Site[]>();
+  for (const site of allSites) {
+    if (site.client_id === null) continue;
+    const owned = sitesByClient.get(site.client_id) ?? [];
+    owned.push(site);
+    sitesByClient.set(site.client_id, owned);
+  }
+  const ownSites = (client: Client) => sitesByClient.get(client.id) ?? [];
+  const search = params.get("q");
+  const phoneSearch = search && /^[+\d\s().-]+$/.test(search) ? search.replace(/\D/g, "") : "";
+  const rows = (clients.data || []).filter((c) => {
+    const phone = clientPhone(c.phone);
+    return (
+      (matches(search, [c.name, c.phone, phone.label, c.username, c.address]) ||
+        (phoneSearch && phone.dial.replace(/\D/g, "").includes(phoneSearch))) &&
       (!params.get("provider") ||
         ownSites(c).some((s) => s.provider_code === params.get("provider"))) &&
       (params.get("state") !== "alert" || alerted.has(c.id)) &&
-      (params.get("state") !== "offline" || c.online_count < c.devices_count),
-  );
+      (params.get("state") !== "offline" ||
+        (access.sections.devices && c.online_count < c.devices_count) ||
+        ownSites(c).some((site) => site.status === "offline" || site.status === "warning"))
+    );
+  });
+  const connection = (c: Client) => {
+    const owned = ownSites(c);
+    const online = owned.filter((s) => s.status === "normal" || s.status === "online").length;
+    const partial = owned.filter((s) => s.status === "warning").length;
+    return [
+      owned.length ? `Объекты: ${online} из ${owned.length}${partial ? `, ${partial} с перебоями` : ""}` : "",
+      access.sections.devices && c.devices_count ? `Устройства: ${c.online_count} из ${c.devices_count}` : "",
+    ].filter(Boolean);
+  };
   const columns: Column<Client>[] = [
     {
       name: "Клиент",
@@ -918,17 +965,16 @@ function ClientList() {
     },
     {
       name: "Телефон",
-      text: (c) => c.phone || "—",
-      render: (c) => (c.phone ? <a href={"tel:" + c.phone}>{c.phone}</a> : "—"),
+      text: (c) => clientPhone(c.phone).label || "—",
+      render: (c) => <ClientPhone value={c.phone} />,
     },
     {
-      name: "Устройства в сети",
-      text: (c) => c.online_count + " / " + c.devices_count,
-      render: (c) => (
-        <span className="inv-mono">
-          {c.online_count} / {c.devices_count}
-        </span>
-      ),
+      name: "В сети",
+      text: (c) => connection(c).join("; ") || "—",
+      render: (c) => {
+        const lines = connection(c);
+        return lines.length ? <div className="inv-connection">{lines.map((line) => <span key={line}>{line}</span>)}</div> : "—";
+      },
     },
     {
       name: "Источники",
@@ -1122,72 +1168,6 @@ function SiteList() {
       </section>
       {creating && <CatalogEditor section="sites" close={() => setCreating(false)} />}
       {assign && <Assignment site={assign} onClose={() => setAssign(null)} />}
-    </div>
-  );
-}
-function DeviceList() {
-  const { me, access } = useSession();
-  const [creating, setCreating] = useState(false);
-  const [params, setParams] = useSearchParams();
-  const devices = useLiveDevices();
-  const sites = useList<Site[]>("/crm/sites", access.sections.sites);
-  const all = (devices.data || []) as Device[];
-  const cols = deviceColumns(sites.data || []);
-  const rows = all.filter(
-    (d) =>
-      matches(params.get("q"), [
-        deviceName(d),
-        d.client_name,
-        d.serial_number,
-        d.device_id,
-        d.modem_serial,
-      ]) &&
-      (!params.get("type") || params.get("type") === d.device_type) &&
-      (!params.get("status") || params.get("status") === d.status) &&
-      (!params.get("provider") ||
-        siteFor(d, sites.data || [])?.provider_code === params.get("provider")),
-  );
-  if (params.get("status") === "offline")
-    rows.sort((a, b) => (a.last_seen || "").localeCompare(b.last_seen || ""));
-  return (
-    <div className="inv-page">
-      <ListHead title="Оборудование" count={devices.data?.length}
-        action={access.sections.clients && access.data_grants?.devices?.create &&
-          <button className="btn primary" onClick={() => setCreating(true)}><Plus size={16} /> Добавить оборудование</button>} />
-      <section className="card inv-card">
-        <Filters
-          query={params}
-          change={setParams}
-          filters={[
-            {
-              key: "type",
-              title: "Все типы",
-              options: Array.from(
-                new Map(all.map((d) => [d.device_type, d.type_display])),
-              ),
-            },
-            {
-              key: "status",
-              title: "Любая связь",
-              options: [
-                ["online", "В сети"],
-                ["offline", "Без связи"],
-              ],
-            },
-            {
-              key: "provider",
-              title: "Все источники",
-              options: sourceOptions(sites.data || []),
-            },
-          ]}
-          saveKey={"ata-devices-filter-" + me.id}
-          exportCSV={() => csv(rows, cols, "Оборудование")}
-        />
-        <Wait query={devices} />
-        <Wait query={sites} />
-        {devices.data && <Table rows={rows} columns={cols} />}
-      </section>
-      {creating && <CatalogEditor section="devices" close={() => setCreating(false)} />}
     </div>
   );
 }
@@ -1530,6 +1510,7 @@ function ClientDetails({ id }: { id: string }) {
   const { me, access } = useSession();
   const [tab, setTab] = useState(access.sections.sites ? "Объекты" : "История");
   const [change, setChange] = useState<"edit" | "delete">();
+  const [addingDevice, setAddingDevice] = useState(false);
   const [editLogin, setEditLogin] = useState(false);
   const client = useList<Client>("/clients/" + id);
   const sites = useList<Site[]>("/crm/sites", access.sections.sites);
@@ -1606,7 +1587,7 @@ function ClientDetails({ id }: { id: string }) {
           <dl className="inv-dl">
             <dt>Телефон</dt>
             <dd>
-              {c.phone ? <a href={"tel:" + c.phone}>{c.phone}</a> : "Не указан"}
+              <ClientPhone value={c.phone} empty="Не указан" />
             </dd>
             <dt>Адрес</dt>
             <dd>{c.address || "Не указан"}</dd>
@@ -1663,6 +1644,11 @@ function ClientDetails({ id }: { id: string }) {
           )}
           {tab === "Оборудование" && (
             <>
+              {access.data_grants?.devices?.create && (
+                <button className="btn primary" onClick={() => setAddingDevice(true)}>
+                  <Plus size={16} /> Добавить оборудование
+                </button>
+              )}
               <Wait query={devices} />
               {devices.data && (
                 <Table
@@ -1694,6 +1680,7 @@ function ClientDetails({ id }: { id: string }) {
         </section>
       </div>
       {change && <CatalogEditor section="clients" entry={c} remove={change === "delete"} close={() => setChange(undefined)} />}
+      {addingDevice && <CatalogEditor section="devices" clientId={c.id} close={() => setAddingDevice(false)} />}
       {editLogin && (
         <LoginEditor client={c} onClose={() => setEditLogin(false)} />
       )}
@@ -2134,6 +2121,11 @@ function DeviceDetails({ id }: { id: string }) {
       <Subhead
         section="devices"
         title={deviceName(d)}
+        back={access.sections.clients
+          ? { to: "/clients/" + d.client, label: "Карточка клиента" }
+          : access.sections.sites
+            ? { to: "/sites", label: "Объекты" }
+            : { to: "/", label: "Обзор" }}
         meta={
           <>
             <Badge status={d.status} />
@@ -2271,7 +2263,7 @@ export function InventoryPage({ section }: { section: Section }) {
     return id ? <ClientDetails key={id} id={id} /> : <ClientList />;
   if (section === "sites")
     return id ? <SiteDetails key={id} id={id} /> : <SiteList />;
-  return id ? <DeviceDetails key={id} id={id} /> : <DeviceList />;
+  return id ? <DeviceDetails key={id} id={id} /> : null;
 }
 
 // Тарифы на электроэнергию (как на сервере, types.TariffPrice): по ним в кабинете считается экономия.
