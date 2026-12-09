@@ -279,7 +279,7 @@ function ThemePicker() {
         <Sun size={19} />
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Content className="popover theme-picker" sideOffset={8}>
+        <Menu.Content className="popover" sideOffset={8}>
           <Menu.Label>Тема оформления</Menu.Label>
           <Menu.RadioGroup
             value={theme}

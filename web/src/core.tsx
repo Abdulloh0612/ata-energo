@@ -3,11 +3,10 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { QueryClient, useQuery } from "@tanstack/react-query";
 
-export type Theme = "solar" | "night" | "obsidian" | "aurora" | "forest";
+export type Theme = "solar" | "night" | "aurora" | "forest";
 export const themes: Record<Theme, string> = {
   solar: "Solar Light",
-  night: "Tokyo Night",
-  obsidian: "Black",
+  night: "Night Grid",
   aurora: "Aurora",
   forest: "Eco Forest",
 };
@@ -21,7 +20,18 @@ export const usePrefs = create(
       sound: false,
       notifications: true,
     }),
-    { name: "ata-workspace-preferences" },
+    {
+      name: "ata-workspace-preferences",
+      merge: (saved, defaults) => {
+        const previous = saved as Partial<Omit<typeof defaults, "theme"> & { theme: string }> | undefined;
+        const theme = previous?.theme;
+        return {
+          ...defaults,
+          ...previous,
+          theme: theme === "obsidian" ? "night" : theme && Object.hasOwn(themes, theme) ? theme as Theme : defaults.theme,
+        };
+      },
+    },
   ),
 );
 import type { Me, Access, Device, Site, AlertItem } from "./types";
