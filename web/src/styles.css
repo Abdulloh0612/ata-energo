@@ -24,19 +24,35 @@
 }
 
 [data-theme="night"] {
-  --bg: #0b1220;
-  --surface: #111a2e;
-  --surface-2: #17223a;
-  --border: #22304d;
-  --text: #e6edf7;
-  --text-muted: #8aa0c2;
-  --accent: #22d3ee;
-  --accent-contrast: #04222a;
-  --success: #34d399;
-  --warning: #fbbf24;
-  --danger: #f87171;
-  --nodata: #8393ab;
-  --shadow: 0 2px 8px #0003;
+  --bg: #1a1b26;
+  --surface: #24283b;
+  --surface-2: #2f334d;
+  --border: #414868;
+  --text: #c0caf5;
+  --text-muted: #a9b1d6;
+  --accent: #7aa2f7;
+  --accent-contrast: #131727;
+  --success: #9ece6a;
+  --warning: #e0af68;
+  --danger: #f7768e;
+  --nodata: #9aa5ce;
+  --shadow: 0 2px 8px #0004;
+}
+
+[data-theme="obsidian"] {
+  --bg: #000;
+  --surface: #101010;
+  --surface-2: #1b1b1b;
+  --border: #333333;
+  --text: #f2f2f2;
+  --text-muted: #bbbbbb;
+  --accent: #e5e5e5;
+  --accent-contrast: #151515;
+  --success: #8bd8a4;
+  --warning: #edc477;
+  --danger: #ff9c98;
+  --nodata: #a6a6a6;
+  --shadow: none;
 }
 
 [data-theme="aurora"] {
@@ -907,6 +923,13 @@ pre {
   background: var(--surface-2);
   outline: 0;
 }
+.theme-picker { min-width: 205px; }
+.theme-picker [role="menuitemradio"] { gap: 0.65rem; }
+.theme-picker [role="menuitemradio"][aria-checked="true"] {
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
+  font-weight: 650;
+}
+.theme-picker [role="menuitemradio"] > span:last-child { margin-left: auto; }
 .theme-dot {
   height: 10px;
   width: 10px;
@@ -916,7 +939,10 @@ pre {
   background: #f59e0b;
 }
 .theme-dot.night {
-  background: #22d3ee;
+  background: #7aa2f7;
+}
+.theme-dot.obsidian {
+  background: #e5e5e5;
 }
 .theme-dot.aurora {
   background: #8b5cf6;
@@ -1348,8 +1374,7 @@ pre {
 [data-theme="forest"] .work-primary {
   color: #08291d;
 }
-[data-theme="night"],
-[data-theme="aurora"] {
+:is([data-theme="night"], [data-theme="obsidian"], [data-theme="aurora"]) {
   color-scheme: dark;
 }
 /* Фирменный логотип AtaEnergo */
@@ -1365,13 +1390,11 @@ pre {
 .brand-word .on-dark {
   display: none;
 }
-[data-theme="night"] .brand-word .on-light,
-[data-theme="aurora"] .brand-word .on-light,
+:is([data-theme="night"], [data-theme="obsidian"], [data-theme="aurora"]) .brand-word .on-light,
 .entry-photo .brand-word .on-light {
   display: none;
 }
-[data-theme="night"] .brand-word .on-dark,
-[data-theme="aurora"] .brand-word .on-dark,
+:is([data-theme="night"], [data-theme="obsidian"], [data-theme="aurora"]) .brand-word .on-dark,
 .entry-photo .brand-word .on-dark {
   display: block;
 }

@@ -3,10 +3,11 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { QueryClient, useQuery } from "@tanstack/react-query";
 
-export type Theme = "solar" | "night" | "aurora" | "forest";
+export type Theme = "solar" | "night" | "obsidian" | "aurora" | "forest";
 export const themes: Record<Theme, string> = {
   solar: "Solar Light",
-  night: "Night Grid",
+  night: "Tokyo Night",
+  obsidian: "Black",
   aurora: "Aurora",
   forest: "Eco Forest",
 };
