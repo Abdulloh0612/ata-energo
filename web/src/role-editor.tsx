@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Eye, LockKeyhole, Pencil, Plus, ShieldCheck } from "lucide-react";
+import { Eye, LockKeyhole, Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { api, cache, toast, type Grant } from "./core";
 import type { DataGrant, DataSection } from "./types";
 import { validateForm } from "./form";
@@ -125,12 +125,15 @@ export function RoleEditor({ roles }: { roles: Role[] }) {
   return (
     <section className="card role-page" aria-labelledby="roles-title">
       <header className="role-heading">
-        <div>
-          <h2 id="roles-title">Роли и права</h2>
-          <p className="muted">Настройте доступ, затем назначьте роль в карточке сотрудника.</p>
+        <div className="row">
+          <span className="role-icon" aria-hidden="true"><ShieldCheck size={18} /></span>
+          <div>
+            <h2 id="roles-title">Роли и права</h2>
+            <p className="muted">Настройте доступ, затем назначьте роль в карточке сотрудника.</p>
+          </div>
         </div>
         <button className="btn primary" onClick={() => open(newRole(), true)}>
-          <Plus size={17} /> Создать роль
+          <Plus size={17} aria-hidden="true" /> Создать роль
         </button>
       </header>
       {groups.map(({ title, entries }) => (
@@ -153,16 +156,16 @@ export function RoleEditor({ roles }: { roles: Role[] }) {
                     ))}
                   </dl>
                   <div className="row admin-row-actions">
-                    <button className="btn" onClick={() => open(role)} aria-label={(role.system ? "Права роли " : "Настроить роль ") + role.name}>
-                      {role.system ? <Eye size={15} /> : <Pencil size={15} />}
+                    <button className="btn admin-action" onClick={() => open(role)} aria-label={(role.system ? "Права роли " : "Настроить роль ") + role.name}>
+                      {role.system ? <Eye size={15} aria-hidden="true" /> : <Pencil size={15} aria-hidden="true" />}
                       {role.system ? "Права" : "Настроить"}
                     </button>
                     {!role.system && (
-                      <button className="btn danger" aria-label={"Удалить роль " + role.name} onClick={() => {
+                      <button className="btn danger admin-action" aria-label={"Удалить роль " + role.name} onClick={() => {
                         remove.reset();
                         setDeleting(role);
                       }}>
-                        Удалить
+                        <Trash2 size={15} aria-hidden="true" /> Удалить
                       </button>
                     )}
                   </div>
@@ -276,6 +279,7 @@ export function RoleEditor({ roles }: { roles: Role[] }) {
           <div className="row">
             <button className="btn" disabled={remove.isPending} onClick={() => setDeleting(undefined)}>Отмена</button>
             <button className="btn danger" disabled={remove.isPending} onClick={() => remove.mutate(deleting.code)}>
+              <Trash2 size={16} aria-hidden="true" />
               {remove.isPending ? "Удаление…" : "Удалить роль"}
             </button>
           </div>

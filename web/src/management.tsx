@@ -9,6 +9,13 @@ import {
   RadioTower,
   UserPlus,
   Plus,
+  UsersRound,
+  Shield,
+  ShieldCheck,
+  Pencil,
+  Trash2,
+  CircleCheck,
+  CircleMinus,
 } from "lucide-react";
 import { api, cache, toast, useList, useSession } from "./core";
 import {
@@ -483,7 +490,7 @@ export function Admin() {
                 setMember("new");
               }}
             >
-              <UserPlus size={16} />
+              <UserPlus size={17} aria-hidden="true" />
               Добавить сотрудника
             </button>
           )
@@ -491,71 +498,101 @@ export function Admin() {
       />
       {admin && (
         <nav aria-label="Разделы администрирования" className="admin-tabs">
-          <button aria-pressed={tab === "staff"} onClick={() => setTab("staff")}>Сотрудники</button>
-          <button aria-pressed={tab === "roles"} onClick={() => setTab("roles")}>Роли и права</button>
+          <button aria-pressed={tab === "staff"} onClick={() => setTab("staff")}>
+            <UsersRound size={17} aria-hidden="true" /> Сотрудники
+          </button>
+          <button aria-pressed={tab === "roles"} onClick={() => setTab("roles")}>
+            <ShieldCheck size={17} aria-hidden="true" /> Роли и права
+          </button>
         </nav>
       )}
       {tab === "staff" && (
-      <section className="card">
-        <CardHead title="Сотрудники" />
-        {list.isPending ? (
-          <Loading />
-        ) : list.isError ? (
-          <Failure retry={list.refetch} />
-        ) : (
-          <div className="scroll-table">
-            <table className="stack-table">
-              <thead>
-                <tr>
-                  <th>Сотрудник</th>
-                  <th>Логин</th>
-                  <th>Роль</th>
-                  <th>Доступ</th>
-                  {admin && <th />}
-                </tr>
-              </thead>
-              <tbody>
-                {(list.data ?? []).map((u) => (
-                  <tr key={u.id}>
-                    <td data-label="Сотрудник">
-                      {[u.first_name, u.last_name].filter(Boolean).join(" ") ||
-                        u.username}
-                    </td>
-                    <td data-label="Логин">{u.username}</td>
-                    <td data-label="Роль">{roles.data?.find((role) => role.code === u.role)?.name ?? u.role_display}</td>
-                    <td data-label="Доступ">
-                      {u.is_active ? "Активен" : "Отключён"}
-                    </td>
-                    {admin && (
-                      <td data-label="Действия">
-                        <div className="row admin-row-actions">
-                          <button
-                            className="small-link"
-                            onClick={() => {
-                              save.reset();
-                              setMember(u);
-                            }}
-                          >
-                            Изменить
-                          </button>
-                          {u.id !== me.id && (
-                            <button className="btn danger" onClick={() => {
-                              remove.reset();
-                              setDeleting(u);
-                            }} aria-label={"Удалить сотрудника " + u.username}>
-                              Удалить
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    )}
+        <section className="card admin-staff" aria-labelledby="staff-title">
+          <header className="row admin-staff-head">
+            <span className="role-icon" aria-hidden="true"><UsersRound size={18} /></span>
+            <h2 id="staff-title">Сотрудники</h2>
+            {list.data && <span className="admin-staff-count" aria-label={`Всего сотрудников: ${list.data.length}`}>{list.data.length}</span>}
+          </header>
+          {list.isPending ? (
+            <Loading />
+          ) : list.isError ? (
+            <Failure retry={list.refetch} />
+          ) : list.data?.length ? (
+            <div className="scroll-table">
+              <table className="stack-table admin-staff-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Сотрудник</th>
+                    <th scope="col">Логин</th>
+                    <th scope="col">Роль</th>
+                    <th scope="col">Доступ</th>
+                    {admin && <th scope="col" className="admin-actions-heading">Действия</th>}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+                </thead>
+                <tbody>
+                  {list.data.map((u) => {
+                    const name = [u.first_name, u.last_name].filter(Boolean).join(" ").trim() || u.username;
+                    const initials = name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toLocaleUpperCase();
+                    const RoleIcon = u.role === "admin" ? ShieldCheck : Shield;
+                    const AccessIcon = u.is_active ? CircleCheck : CircleMinus;
+                    return (
+                      <tr key={u.id}>
+                        <td className="admin-employee-cell">
+                          <div className="row admin-employee">
+                            <span className="role-icon admin-avatar" aria-hidden="true">{initials}</span>
+                            <div>
+                              <strong>{name}</strong>
+                              {u.position && <small>{u.position}</small>}
+                            </div>
+                          </div>
+                        </td>
+                        <td data-label="Логин"><span className="admin-login">{u.username}</span></td>
+                        <td data-label="Роль">
+                          <span className="admin-role">
+                            <RoleIcon size={15} aria-hidden="true" />
+                            {roles.data?.find((role) => role.code === u.role)?.name ?? u.role_display}
+                          </span>
+                        </td>
+                        <td data-label="Доступ">
+                          <span className="admin-access" data-active={u.is_active}>
+                            <AccessIcon size={14} aria-hidden="true" />
+                            {u.is_active ? "Активен" : "Отключён"}
+                          </span>
+                        </td>
+                        {admin && (
+                          <td className="admin-employee-actions" data-label="Действия">
+                            <div className="row admin-row-actions">
+                              <button
+                                className="btn admin-action"
+                                onClick={() => {
+                                  save.reset();
+                                  setMember(u);
+                                }}
+                                aria-label={"Изменить сотрудника " + u.username}
+                              >
+                                <Pencil size={15} aria-hidden="true" /> Изменить
+                              </button>
+                              {u.id !== me.id && (
+                                <button className="btn danger admin-action" onClick={() => {
+                                  remove.reset();
+                                  setDeleting(u);
+                                }} aria-label={"Удалить сотрудника " + u.username}>
+                                  <Trash2 size={15} aria-hidden="true" /> Удалить
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <Empty>Сотрудников пока нет</Empty>
+          )}
+        </section>
       )}
       {admin && tab === "roles" &&
         (roles.isPending ? (
@@ -642,6 +679,7 @@ export function Admin() {
           <div className="row">
             <button className="btn" disabled={remove.isPending} onClick={() => setDeleting(null)}>Отмена</button>
             <button className="btn danger" disabled={remove.isPending} onClick={() => remove.mutate(deleting.id)}>
+              <Trash2 size={16} aria-hidden="true" />
               {remove.isPending ? "Удаление…" : "Удалить сотрудника"}
             </button>
           </div>
