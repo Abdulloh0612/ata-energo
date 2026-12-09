@@ -22,7 +22,7 @@ import (
 const installationQuery = `WITH catalog AS (
 	SELECT 's'||s.id::text AS id,s.id AS catalog_id,s.provider_code,s.external_id,s.credential_id,
 		coalesce(s.client_id,m.owner_id) AS client_id,s.name,s.address,s.timezone,s.latitude,s.longitude,s.status,
-		s.archived,s.last_synced_at,m.modem_ids
+		s.archived,s.last_synced_at,m.modem_ids,s.installed_capacity_kwp,s.plant_type,s.plant_system_type
 	FROM provider_sites s
 	LEFT JOIN LATERAL (
 		SELECT CASE WHEN count(DISTINCT client_id)=1 THEN min(client_id) END AS owner_id,
@@ -39,7 +39,8 @@ const installationQuery = `WITH catalog AS (
 		coalesce(nullif(m.site,''),nullif(m.name,''),m.serial) AS name,c.address,'Asia/Bishkek' AS timezone,
 		NULL::double precision AS latitude,NULL::double precision AS longitude,
 		CASE m.status WHEN 'online' THEN 'normal' ELSE 'offline' END AS status,false AS archived,
-		m.last_seen AS last_synced_at,ARRAY[m.id] AS modem_ids
+		m.last_seen AS last_synced_at,ARRAY[m.id] AS modem_ids,
+		NULL::double precision AS installed_capacity_kwp,NULL::text AS plant_type,NULL::text AS plant_system_type
 	FROM modems m JOIN clients c ON c.id=m.client_id
 	LEFT JOIN vendor_accounts a ON m.connection->>'protocol' IN ('deye_cloud','valueclouds_cloud') AND a.id::text=m.connection->>'account_id'
 	WHERE NOT EXISTS(SELECT 1 FROM catalog k WHERE m.id=ANY(k.modem_ids))

@@ -17,6 +17,9 @@ type Station = {
   latitude?: number | null;
   longitude?: number | null;
   address: string;
+  installed_capacity_kwp?: number | null;
+  plant_type?: string | null;
+  plant_system_type?: string | null;
   provider_code: string;
   archived: boolean;
   client_id: number | null;
@@ -555,7 +558,7 @@ function StationOverview({ site, live }: { site: Station; live?: Live }) {
       station: {
         ...site,
         client: site.client_id ? { name: site.client_name || "Клиент" } : null,
-        capacity: data?.station?.installedCapacity,
+        capacity: data?.station?.installedCapacity ?? site.installed_capacity_kwp,
         online: site.status === "normal" || site.status === "warning",
         onlineInverters: data?.devices.filter(
           (d) => d.deviceType === "INVERTER" && d.connectStatus !== 0,

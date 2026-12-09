@@ -156,7 +156,10 @@ type Plant struct {
 	PlantID           string `json:"plantId"`
 	PlantName         string `json:"plantName"`
 	Address           string `json:"address"`
+	Location          string `json:"location"`
 	Capacity          string `json:"capacity"`
+	PlantType         string `json:"plantType"`
+	PlantSystemType   string `json:"plantSystemType"`
 	PlantConnectState string `json:"plantConnectState"`
 	PlantAlarmState   string `json:"plantAlarmState"`
 	CreateTime        string `json:"createTime"`
@@ -164,11 +167,41 @@ type Plant struct {
 
 // Plants — станции аккаунта.
 func (c *Client) Plants(ctx context.Context) ([]Plant, error) {
-	var out struct {
-		Data []Plant `json:"data"`
+	plants := []Plant{}
+	seen := make(map[string]bool)
+	for page := 1; page <= 500; page++ {
+		var reply struct {
+			Data  []Plant `json:"data"`
+			Pages int     `json:"pages"`
+			Total int     `json:"total"`
+		}
+		query := url.Values{"current": {fmt.Sprint(page)}, "pageSize": {"99"}}
+		if err := c.call(ctx, http.MethodGet, "/plant/page", query, nil, &reply); err != nil {
+			return nil, err
+		}
+		for _, plant := range reply.Data {
+			if strings.TrimSpace(plant.PlantID) == "" || seen[plant.PlantID] {
+				return nil, errors.New("WattSeek вернул повторяющуюся или некорректную станцию")
+			}
+			seen[plant.PlantID] = true
+			plants = append(plants, plant)
+		}
+		if page >= reply.Pages {
+			if len(plants) < reply.Total {
+				return nil, errors.New("WattSeek вернул неполный каталог")
+			}
+			return plants, nil
+		}
 	}
-	err := c.call(ctx, http.MethodGet, "/plant/page", url.Values{"current": {"1"}, "pageSize": {"100"}}, nil, &out)
-	return out.Data, err
+	return nil, errors.New("превышен предел страниц каталога WattSeek")
+}
+
+func (c *Client) PlantTimezone(ctx context.Context, plantID string) (string, error) {
+	var out struct {
+		Timezone string `json:"timezoneId"`
+	}
+	err := c.call(ctx, http.MethodGet, "/plant/"+url.PathEscape(plantID), nil, nil, &out)
+	return out.Timezone, err
 }
 
 // Flow — текущие мощности станции (Вт) и SOC; флаги направлений: grid2Inv — покупка, battery2Inv — разряд.

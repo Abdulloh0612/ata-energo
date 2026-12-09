@@ -2,12 +2,17 @@ package services
 
 import (
 	"context"
+	"math"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"ata-energo/db/repositories"
 	"ata-energo/pkg/wattseek"
 	"ata-energo/types"
+
+	"golang.org/x/sync/errgroup"
 )
 
 // WattSeekService — аккаунты облака WattSeek (MAXHUB) и каталог станций.
@@ -114,22 +119,61 @@ func (s *WattSeekService) FetchSites(ctx context.Context, id int64) ([]CatalogSi
 	if err != nil {
 		return nil, err
 	}
-	out := make([]CatalogSite, 0, len(plants))
-	for _, p := range plants {
-		name := strings.TrimSpace(p.PlantName)
-		if name == "" {
-			name = "WattSeek " + p.PlantID
-		}
-		state := map[string]string{"NORMAL": "normal", "OFFLINE": "offline", "PARTIAL_OFFLINE": "warning"}[strings.ToUpper(p.PlantConnectState)]
-		if state == "" {
-			state = "unknown"
-		}
-		addr := p.Address
-		if addr == "Unknown Address" {
-			addr = ""
-		}
-		// «(WattSeek)» — чтобы не путать с одноимёнными объектами других облаков (AlaToo есть и в Deye)
-		out = append(out, CatalogSite{ExternalID: p.PlantID, Name: name + " (WattSeek)", Address: addr, Timezone: "Asia/Bishkek", Status: state})
+	out := make([]CatalogSite, len(plants))
+	// Часовой пояс приходит только в карточке. При сбое карточки обновляем данные из списка.
+	detailCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	var details errgroup.Group
+	details.SetLimit(6)
+	for i, plant := range plants {
+		out[i] = normalizeWattSeekSite(plant)
+		details.Go(func() error {
+			if detailCtx.Err() != nil {
+				return nil
+			}
+			zone, err := cl.PlantTimezone(detailCtx, plant.PlantID)
+			zone = strings.TrimSpace(zone)
+			if err == nil && zone != "" && zone != "Local" {
+				if _, err := time.LoadLocation(zone); err == nil {
+					out[i].Timezone = zone
+				}
+			}
+			return nil
+		})
 	}
+	_ = details.Wait()
 	return out, nil
+}
+
+func normalizeWattSeekSite(plant wattseek.Plant) CatalogSite {
+	name := strings.TrimSpace(plant.PlantName)
+	if name == "" {
+		name = "WattSeek " + plant.PlantID
+	}
+	state := map[string]string{"NORMAL": "normal", "OFFLINE": "offline", "PARTIAL_OFFLINE": "warning"}[strings.ToUpper(plant.PlantConnectState)]
+	if state == "" {
+		state = "unknown"
+	}
+	site := CatalogSite{
+		ExternalID: plant.PlantID, Name: name + " (WattSeek)", Status: state,
+		Address: strings.TrimSpace(plant.Address), PlantType: strings.TrimSpace(plant.PlantType),
+		PlantSystemType: strings.TrimSpace(plant.PlantSystemType),
+	}
+	if capacity, err := strconv.ParseFloat(strings.TrimSpace(plant.Capacity), 64); err == nil && capacity >= 0 && !math.IsInf(capacity, 0) {
+		site.InstalledCapacityKWP = &capacity
+	}
+	// При Unknown Address WattSeek может вернуть координаты по умолчанию.
+	if strings.EqualFold(site.Address, "Unknown Address") {
+		site.Address = ""
+		return site
+	}
+	// WattSeek передаёт location в порядке «долгота, широта».
+	if lonText, latText, ok := strings.Cut(plant.Location, ","); ok {
+		lon, lonErr := strconv.ParseFloat(strings.TrimSpace(lonText), 64)
+		lat, latErr := strconv.ParseFloat(strings.TrimSpace(latText), 64)
+		if lonErr == nil && latErr == nil && lon >= -180 && lon <= 180 && lat >= -90 && lat <= 90 && (lat != 0 || lon != 0) {
+			site.Latitude, site.Longitude = &lat, &lon
+		}
+	}
+	return site
 }
