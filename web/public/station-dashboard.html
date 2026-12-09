@@ -1773,8 +1773,12 @@
         renderSummary();
         const info = [
           ["Станция", station?.name],
-          ["Мощность", station?.capacity ? station.capacity + " kWp" : null],
+          ["Мощность", typeof station?.capacity === "number" ? station.capacity + " kWp" : null],
           ["Адрес", station?.address],
+          ...(station?.plant_type ? [["Тип станции", station.plant_type === "RESIDENTIAL" ? "Домашняя" : station.plant_type]] : []),
+          ...(station?.plant_system_type ? [["Тип системы", station.plant_system_type === "PV_GRID_LOAD_BAT"
+            ? "Солнечные панели, сеть, нагрузка и АКБ"
+            : station.plant_system_type]] : []),
           ["Часовой пояс", station?.timezone],
           [
             "Источник данных",

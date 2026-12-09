@@ -26,9 +26,9 @@ func liteCloudTelemetry(c *fiber.Ctx, pool *pgxpool.Pool) (handled bool, err err
 	var provider, external string
 	var account int64
 	var capacity *float64
-	qerr := pool.QueryRow(c.UserContext(), `SELECT s.provider_code,s.credential_id,s.external_id
+	qerr := pool.QueryRow(c.UserContext(), `SELECT s.provider_code,s.credential_id,s.external_id,s.installed_capacity_kwp
 		FROM provider_sites s JOIN vendor_accounts a ON a.id=s.credential_id JOIN providers p ON p.code=s.provider_code
-		WHERE s.id=$1 AND s.provider_code IN ('wattseek','isolar') AND NOT s.archived AND a.is_active AND p.enabled`, id).Scan(&provider, &account, &external)
+		WHERE s.id=$1 AND s.provider_code IN ('wattseek','isolar') AND NOT s.archived AND a.is_active AND p.enabled`, id).Scan(&provider, &account, &external, &capacity)
 	if errors.Is(qerr, pgx.ErrNoRows) {
 		return false, nil
 	}

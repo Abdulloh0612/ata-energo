@@ -17,6 +17,8 @@ import (
 type CatalogSite struct {
 	ExternalID, Name, Address, Timezone, Status string
 	Latitude, Longitude                         *float64
+	InstalledCapacityKWP                        *float64
+	PlantType, PlantSystemType                  string
 }
 
 type SiteCatalogAdapter interface {
@@ -139,11 +141,15 @@ func (c *ProviderCatalog) persist(ctx context.Context, provider string, accountI
 	ids := make([]string, 0, len(sites))
 	for _, site := range sites {
 		ids = append(ids, site.ExternalID)
-		_, err = tx.Exec(ctx, `INSERT INTO provider_sites(provider_code,credential_id,external_id,name,address,timezone,status,latitude,longitude)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+		_, err = tx.Exec(ctx, `INSERT INTO provider_sites(provider_code,credential_id,external_id,name,address,timezone,status,
+			latitude,longitude,installed_capacity_kwp,plant_type,plant_system_type)
+			VALUES ($1,$2,$3,$4,$5,coalesce(nullif($6,''),'Asia/Bishkek'),$7,$8,$9,$10,nullif($11,''),nullif($12,''))
 			ON CONFLICT(provider_code,credential_id,external_id) DO UPDATE SET archived=false,
-			name=excluded.name,address=excluded.address,timezone=excluded.timezone,status=excluded.status,
-			latitude=excluded.latitude,longitude=excluded.longitude,last_synced_at=now()`, provider, accountID, site.ExternalID, site.Name, site.Address, site.Timezone, site.Status, site.Latitude, site.Longitude)
+			name=excluded.name,address=excluded.address,timezone=coalesce(nullif($6,''),provider_sites.timezone),status=excluded.status,
+			latitude=excluded.latitude,longitude=excluded.longitude,installed_capacity_kwp=excluded.installed_capacity_kwp,
+			plant_type=excluded.plant_type,plant_system_type=excluded.plant_system_type,last_synced_at=now()`,
+			provider, accountID, site.ExternalID, site.Name, site.Address, site.Timezone, site.Status,
+			site.Latitude, site.Longitude, site.InstalledCapacityKWP, site.PlantType, site.PlantSystemType)
 		if err != nil {
 			return err
 		}
