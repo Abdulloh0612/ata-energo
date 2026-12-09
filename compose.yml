@@ -15,6 +15,9 @@ services:
       target: production
       args:
         USE_PREBUILT: "${USE_PREBUILT:-false}"
+        GO_BUILD_JOBS: "${GO_BUILD_JOBS:-1}"
+        GO_BUILD_MEMORY_LIMIT: "${GO_BUILD_MEMORY_LIMIT:-512MiB}"
+        GO_BUILD_GC_PERCENT: "${GO_BUILD_GC_PERCENT:-50}"
     container_name: ata-energo
     restart: always
     env_file:

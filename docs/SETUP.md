@@ -22,6 +22,13 @@ curl -fsS http://localhost:8000/api/health
 
 На машине с 2 ГБ ОЗУ сначала соберите образ командой `docker compose build app`, затем запустите стенд через `docker compose up -d`. Сборка выполняет TypeScript и Vite перед компиляцией Go и ограничивает параллелизм компилятора. Если сервер занят другими процессами, образ можно собрать на другой машине той же архитектуры.
 
+Если сборщику Docker доступно от 4 ГБ ОЗУ и два ядра, можно компилировать до двух пакетов Go параллельно. Эти параметры действуют только во время сборки.
+
+```bash
+GO_BUILD_JOBS=2 GO_BUILD_MEMORY_LIMIT=1GiB GO_BUILD_GC_PERCENT=100 docker compose build app
+docker compose up -d app
+```
+
 | Операция | Команда или настройка |
 |---|---|
 | Посмотреть причину ошибки запуска | `docker compose logs --tail=100 app database` |

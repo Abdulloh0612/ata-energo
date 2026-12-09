@@ -37,6 +37,10 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 FROM build-tools AS backend-false
 
+ARG GO_BUILD_JOBS=1
+ARG GO_BUILD_MEMORY_LIMIT=512MiB
+ARG GO_BUILD_GC_PERCENT=50
+
 COPY go.mod go.sum main.go ./
 COPY cmd/ ./cmd/
 COPY db/ ./db/
@@ -52,11 +56,12 @@ COPY config/ ./config/
 # Limit compiler memory for the large generated Anthropic SDK package.
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
+    export GOFLAGS="-p=${GO_BUILD_JOBS}" GOMEMLIMIT="${GO_BUILD_MEMORY_LIMIT}" GOGC="${GO_BUILD_GC_PERCENT}" && \
     sdk_gcflags='github.com/anthropics/anthropic-sdk-go/v2=-c=1 -l -dwarf=false' && \
     mkdir -p /out/bin && \
-    go build -gcflags="$sdk_gcflags" -ldflags='-s -w' -o /out/server_process . && \
     go build -gcflags="$sdk_gcflags" -ldflags='-s -w' -o /out/bin/ \
-      ./cmd/seed ./cmd/seeddata ./cmd/createagent ./cmd/worker ./cmd/hashpass
+      . ./cmd/seed ./cmd/seeddata ./cmd/createagent ./cmd/worker ./cmd/hashpass && \
+    mv /out/bin/ata-energo /out/server_process
 
 FROM build-tools AS backend-true
 
