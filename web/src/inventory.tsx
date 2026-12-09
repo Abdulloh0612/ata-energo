@@ -5,7 +5,7 @@ import { WeatherButton } from "./station-weather";
 import { StationDashboard } from "./station-dashboard";
 import {
   energyShort, MiniFlow, siteHref, sitePower, siteSoc, siteUpdated, sitesLivePath, SiteTileGrid, useSiteMetrics,
-  type Live, type SitesLive,
+  type Live, type SitesLive, emsToLive,
 } from "./site-tiles";
 import { validateForm } from "./form";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -1701,6 +1701,28 @@ function ClientDetails({ id }: { id: string }) {
   );
 }
 function SiteDetails({ id }: { id: string }) {
+  return id.startsWith("ems") ? <EmsSiteDetails id={id} /> : <CatalogSiteDetails id={id} />;
+}
+// Школа (EMS-шлюз): в каталоге объектов её нет (/crm/sites/ems1 → 404) — страницу строим по шлюзу из /crm/sites/live
+function EmsSiteDetails({ id }: { id: string }) {
+  const { live } = useSiteMetrics();
+  const g = live.data?.ems?.find((x) => x.id === id);
+  if (!live.data) return <Wait query={live} />;
+  if (!g) return <div className="inv-page"><p className="muted">Объект не найден.</p></div>;
+  const s = {
+    id, name: g.name, status: g.online ? "normal" : "offline", timezone: "Asia/Bishkek", address: "",
+    provider_code: "ems", archived: false, client_id: null, client_name: null, modem_ids: [],
+  };
+  return (
+    <div className="inv-page">
+      <div className="row between">
+        <Link className="small-link" to="/">← Обзор</Link>
+      </div>
+      <StationDashboard site={s} live={emsToLive(g)} />
+    </div>
+  );
+}
+function CatalogSiteDetails({ id }: { id: string }) {
   const { me, access } = useSession();
   const site = useList<Site>("/crm/sites/" + encodeURIComponent(id));
   const local = id.startsWith("m");

@@ -79,7 +79,7 @@ type EmsLive = {
 };
 // Данные шлюза → формат плитки (Вт; батарея + заряд / − разряд). PCS: + разряд / − заряд.
 // Заряд от сети модулями OBC идёт в батарею из сети — добавляем его и к батарее, и к сети.
-function emsToLive(g: EmsLive): Live {
+export function emsToLive(g: EmsLive): Live {
   const l = g.live;
   const w = (v: number | null | undefined) => (v == null ? null : v * 1000);
   const obc = l?.obc_kw ?? 0;
@@ -218,7 +218,8 @@ export function SiteTileGrid<T extends Site>({
 }
 
 export function siteHref(site: Site) {
-  return site.provider_code === "ems" ? "/ems" : "/sites/" + encodeURIComponent(site.id);
+  // школа (EMS) тоже открывается страницей объекта — со схемой потоков и анимацией
+  return "/sites/" + encodeURIComponent(site.id);
 }
 
 export function siteSoc(live?: Live) {

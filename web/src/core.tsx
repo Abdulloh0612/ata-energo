@@ -31,10 +31,20 @@ export const cache = new QueryClient({
     mutations: { retry: false },
   },
 });
+// разовый перенос входа из старого ключа вкладки, чтобы после обновления не просить пароль ещё раз
+try {
+  const old = sessionStorage.getItem("ata-tab-session");
+  if (old && !localStorage.getItem("ata-session")) localStorage.setItem("ata-session", old);
+  sessionStorage.removeItem("ata-tab-session");
+} catch {
+  /* хранилище недоступно (приватный режим) — просто войдём заново */
+}
 export const useAuth = create(
   persist(() => ({ access: "", refresh: "" }), {
-    name: "ata-tab-session",
-    storage: createJSONStorage(() => sessionStorage),
+    // localStorage, а не sessionStorage: на телефоне (Safari, ярлык на экране) sessionStorage стирается,
+    // когда браузер выгружает вкладку в фоне, — и каждый раз просил войти заново
+    name: "ata-session",
+    storage: createJSONStorage(() => localStorage),
   }),
 );
 export function logout() {
