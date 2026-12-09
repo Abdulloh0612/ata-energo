@@ -222,12 +222,7 @@ export function Integrations() {
                 >
                   Объекты · {p.sites_count}
                 </Link>
-                <Link
-                  to={"/devices?provider=" + encodeURIComponent(p.code)}
-                  aria-label={"Устройства «" + p.name + "»: " + p.devices_count}
-                >
-                  Устройства · {p.devices_count}
-                </Link>
+                <span>Устройства · {p.devices_count}</span>
               </div>
               {admin && (p.code === "deye" || p.code === "valueclouds" || p.code === "isolar" || p.code === "wattseek") && (
                 <ProviderConnect
@@ -437,11 +432,13 @@ interface Employee {
   is_active: boolean;
 }
 export function Admin() {
-  const admin = useSession().me.role === "admin",
+  const { me } = useSession();
+  const admin = me.role === "admin",
     list = useList<Employee[]>("/users?staff=1"),
     roles = useList<Role[]>("/crm/roles", admin);
   const [tab, setTab] = useState<"staff" | "roles">("staff");
   const [member, setMember] = useState<Employee | "new" | null>(null);
+  const [deleting, setDeleting] = useState<Employee | null>(null);
   const save = useMutation({
     mutationFn: async (f: FormData) => {
       const data: Record<string, unknown> = Object.fromEntries(f);
@@ -459,6 +456,16 @@ export function Admin() {
       setMember(null);
       void list.refetch();
       toast("Сотрудник сохранён");
+    },
+  });
+  const remove = useMutation({
+    mutationFn: (id: number) => api<void>("/users/" + id, { method: "DELETE" }),
+    onSuccess: (_, id) => {
+      cache.setQueryData<Employee[]>(["/users?staff=1"], (previous) => previous?.filter((user) => user.id !== id));
+      void cache.invalidateQueries({ queryKey: ["/users"], exact: true });
+      void list.refetch();
+      setDeleting(null);
+      toast("Сотрудник удалён");
     },
   });
   const current = typeof member === "object" ? member : null;
@@ -520,16 +527,26 @@ export function Admin() {
                       {u.is_active ? "Активен" : "Отключён"}
                     </td>
                     {admin && (
-                      <td>
-                        <button
-                          className="small-link"
-                          onClick={() => {
-                            save.reset();
-                            setMember(u);
-                          }}
-                        >
-                          Изменить
-                        </button>
+                      <td data-label="Действия">
+                        <div className="row admin-row-actions">
+                          <button
+                            className="small-link"
+                            onClick={() => {
+                              save.reset();
+                              setMember(u);
+                            }}
+                          >
+                            Изменить
+                          </button>
+                          {u.id !== me.id && (
+                            <button className="btn danger" onClick={() => {
+                              remove.reset();
+                              setDeleting(u);
+                            }} aria-label={"Удалить сотрудника " + u.username}>
+                              Удалить
+                            </button>
+                          )}
+                        </div>
                       </td>
                     )}
                   </tr>
@@ -617,6 +634,18 @@ export function Admin() {
             </button>
           </form>
         )}
+      </Modal>
+      <Modal title="Удалить сотрудника" open={!!deleting} onClose={() => { if (!remove.isPending) setDeleting(null); }}>
+        {deleting && <div className="stack">
+          <p>Удалить учётную запись «{deleting.username}»? Если нужно только закрыть доступ, отключите его в карточке сотрудника.</p>
+          {remove.isError && <Failure message={remove.error.message} />}
+          <div className="row">
+            <button className="btn" disabled={remove.isPending} onClick={() => setDeleting(null)}>Отмена</button>
+            <button className="btn danger" disabled={remove.isPending} onClick={() => remove.mutate(deleting.id)}>
+              {remove.isPending ? "Удаление…" : "Удалить сотрудника"}
+            </button>
+          </div>
+        </div>}
       </Modal>
     </>
   );

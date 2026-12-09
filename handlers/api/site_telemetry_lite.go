@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -57,15 +58,31 @@ func liteCloudTelemetry(c *fiber.Ctx, pool *pgxpool.Pool) (handled bool, err err
 	siteID := "s" + strconv.FormatInt(id, 10)
 	var p sitePeriods
 	var eerr error
+	var consumption *float64
 	if provider == "wattseek" {
+		var usage sync.WaitGroup
+		usage.Go(func() {
+			usageCtx, cancel := context.WithTimeout(ctx, 7*time.Second)
+			defer cancel()
+			_, client, err := wattSeek.Account(usageCtx, account)
+			if err == nil {
+				if total, err := client.TotalConsumption(usageCtx, external); err == nil {
+					consumption = total
+				}
+			}
+		})
 		p, eerr = wattSeekEnergy(ctx, pool, siteID, account, external, now)
+		usage.Wait()
 	} else {
 		p.Today, p.Week, p.Month, p.Year, p.Total, eerr = iSolarEnergy(ctx, pool, siteID, account, external, now)
 	}
 	if eerr == nil {
-		summary = fiber.Map{"production": p.Total, "consumption": nil, "daily": p.Today, "weather": nil}
+		summary = fiber.Map{"production": p.Total, "consumption": consumption, "daily": p.Today, "weather": nil}
 	} else {
 		warnings = append(warnings, "Не удалось получить выработку")
+		if consumption != nil {
+			summary = fiber.Map{"production": nil, "consumption": consumption, "daily": nil, "weather": nil}
+		}
 	}
 	section := func(v *float64) fiber.Map {
 		if v == nil {

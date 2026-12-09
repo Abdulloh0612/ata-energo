@@ -72,7 +72,14 @@ type EnergyPoint = {
   chargeValue: number | null;
   dischargeValue: number | null;
 };
-type History = { stationDataItems: EnergyPoint[] };
+type WattSeekBalance = {
+  production: number | null;
+  consumption: number | null;
+  purchased: number | null;
+  feedIn: number | null;
+  pvUsed: number | null;
+};
+type History = { stationDataItems: EnergyPoint[]; balance?: WattSeekBalance | null };
 type Period = { mode: "D" | "M" | "Y" | "T"; date: string };
 type BridgeRequest = {
   channel: string;
@@ -396,7 +403,8 @@ function StationOverview({ site, live }: { site: Station; live?: Live }) {
   const cache = useQueryClient();
   const theme = usePrefs((p) => p.theme);
   const ems = site.provider_code === "ems" && site.id.startsWith("ems");
-  const lite = ems || ["wattseek", "isolar"].includes(site.provider_code);
+  const wattseek = site.provider_code === "wattseek";
+  const lite = ems || wattseek || site.provider_code === "isolar";
   const cloud = ems || (
     (lite || ["deye", "valueclouds"].includes(site.provider_code)) && site.id.startsWith("s")
   );
@@ -501,12 +509,13 @@ function StationOverview({ site, live }: { site: Station; live?: Live }) {
     return () => window.clearInterval(timer);
   }, [ready, cloud, post]);
   const getHistory = useCallback(
-    (period: Period): Promise<History> => {
-      if (lite) return Promise.resolve({ stationDataItems: [] });
+    (period: Period, kind?: "balance"): Promise<History> => {
+      if (lite && !wattseek) return Promise.resolve({ stationDataItems: [] });
       const query = new URLSearchParams({
         mode: period.mode,
         date: period.date,
       });
+      if (kind) query.set("kind", kind);
       const url = path + "/history?" + query;
       return cache.fetchQuery({
         queryKey: [url],
@@ -514,7 +523,7 @@ function StationOverview({ site, live }: { site: Station; live?: Live }) {
         staleTime: 180000,
       });
     },
-    [cache, path, lite],
+    [cache, path, lite, wattseek],
   );
   useEffect(() => {
     if (!ready || !cloud) return;
@@ -799,10 +808,13 @@ function StationOverview({ site, live }: { site: Station; live?: Live }) {
                 });
               break;
             }
-            const result = await getHistory(message.period);
+            const kind = wattseek && message.context === "solar" ? "balance" : undefined;
+            const result = await getHistory(message.period, kind);
             const value =
               message.context === "solar"
-                ? balance(result.stationDataItems)
+                ? kind === "balance"
+                  ? result.balance ?? null
+                  : balance(result.stationDataItems)
                 : message.context === "power"
                   ? powerRows(result.stationDataItems, site.timezone)
                   : historyRows(result.stationDataItems, message.period);
@@ -848,6 +860,7 @@ function StationOverview({ site, live }: { site: Station; live?: Live }) {
     site.timezone,
     cloud,
     lite,
+    wattseek,
     site.client_id,
   ]);
   useEffect(() => {

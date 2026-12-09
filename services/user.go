@@ -2,11 +2,14 @@ package services
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 
 	"ata-energo/db/repositories"
 	"ata-energo/types"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // UserService — CRUD пользователей (/api/users/, только admin и it_head).
@@ -140,5 +143,10 @@ func (s *UserService) Delete(ctx context.Context, id, currentUserID int64) error
 	if id == currentUserID {
 		return Detail(http.StatusBadRequest, "Нельзя удалить самого себя.")
 	}
-	return s.users.Delete(ctx, id)
+	err := s.users.Delete(ctx, id)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+		return Detail(http.StatusConflict, "Сотрудник связан с записями CRM. Вместо удаления отключите ему доступ.")
+	}
+	return err
 }

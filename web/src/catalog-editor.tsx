@@ -25,16 +25,18 @@ const deviceTypes = [
   ["generator", "Генератор"], ["grid", "Сеть"], ["load", "Нагрузка"],
 ];
 
-export function CatalogEditor({ section, entry, remove = false, close }: {
+export function CatalogEditor({ section, entry, clientId, remove = false, close }: {
   section: Section;
   entry?: Entry;
+  clientId?: number;
   remove?: boolean;
   close: () => void;
 }) {
   const navigate = useNavigate();
   const base = section === "sites" ? "/crm/sites" : "/" + section;
   const creatingDevice = section === "devices" && !entry;
-  const clients = useList<{ id: number; name: string }[]>("/clients", creatingDevice);
+  const chooseClient = creatingDevice && clientId === undefined;
+  const clients = useList<{ id: number; name: string }[]>("/clients", chooseClient);
   const mutation = useMutation({
     mutationFn: (form: FormData) => {
       const body = Object.fromEntries(form);
@@ -42,7 +44,7 @@ export function CatalogEditor({ section, entry, remove = false, close }: {
         method: remove ? "DELETE" : entry ? "PATCH" : "POST",
         ...(remove ? {} : { body: JSON.stringify({
           ...body,
-          ...(creatingDevice ? { client: Number(body.client) } : {}),
+          ...(creatingDevice ? { client: clientId ?? Number(body.client) } : {}),
         }) }),
       });
     },
@@ -73,13 +75,13 @@ export function CatalogEditor({ section, entry, remove = false, close }: {
             {section !== "devices" && <label>Адрес<input name="address" defaultValue={entry?.address} maxLength={300} /></label>}
             {section === "devices" && (
               <>
-                {creatingDevice && (
+                {chooseClient && (
                   <label>Клиент<select name="client" defaultValue="" required>
                     <option value="" disabled>{clients.isPending ? "Загрузка…" : "Выберите клиента"}</option>
                     {clients.data?.map((client) => <option value={client.id} key={client.id}>{client.name}</option>)}
                   </select></label>
                 )}
-                {clients.isError && creatingDevice && <Failure retry={clients.refetch} />}
+                {clients.isError && chooseClient && <Failure retry={clients.refetch} />}
                 <label>Тип<select name="device_type" defaultValue={entry?.device_type ?? ""} required>
                   <option value="" disabled>Выберите тип</option>
                   {deviceTypes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -93,7 +95,7 @@ export function CatalogEditor({ section, entry, remove = false, close }: {
         {mutation.isError && <Failure message={mutation.error.message} />}
         <div className="row">
           <button type="button" className="btn" onClick={close} disabled={mutation.isPending}>Отмена</button>
-          <button className={remove ? "btn danger" : "btn primary"} disabled={mutation.isPending || creatingDevice && !clients.data?.length}>
+          <button className={remove ? "btn danger" : "btn primary"} disabled={mutation.isPending || chooseClient && !clients.data?.length}>
             {mutation.isPending ? "Подождите…" : remove ? "Удалить" : "Сохранить"}
           </button>
         </div>

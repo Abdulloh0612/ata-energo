@@ -199,10 +199,7 @@ export function Dashboard() {
           />
         </section>}
         {access.sections.devices && <section className="card">
-          <CardHead
-            title="Устройства без связи"
-            href="/devices?status=offline"
-          />
+          <CardHead title="Устройства без связи" />
           {devices.isPending ? (
             <Loading />
           ) : offline.length ? (

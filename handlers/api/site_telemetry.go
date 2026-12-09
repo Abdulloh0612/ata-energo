@@ -157,6 +157,9 @@ func cloudStationTarget(c *fiber.Ctx, pool *pgxpool.Pool, service *services.Deye
 // @Success 200 {object} deye.StationHistoryResponse
 // @Router /crm/sites/{id}/history [get]
 func siteCloudHistory(c *fiber.Ctx, pool *pgxpool.Pool, service *services.DeyeService) error {
+	if handled, err := wattSeekHistory(c, pool); handled {
+		return fail(c, err)
+	}
 	client, stationID, zone, err := cloudStationTarget(c, pool, service)
 	if err != nil {
 		return fail(c, err)
