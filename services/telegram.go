@@ -28,6 +28,8 @@ type Telegram struct {
 	auth                    *AuthService
 	client                  http.Client
 	token, username, appURL string
+	// ChatReply доставляет клиенту ответ сотрудника на уведомление о сообщении в чате.
+	ChatReply func(ctx context.Context, userID, clientID int64, body string) error
 }
 
 func NewTelegram(pool *pgxpool.Pool, auth *AuthService, token, username, appURL string) (*Telegram, error) {
@@ -96,7 +98,7 @@ func (s *Telegram) Linked(ctx context.Context, userID int64) (TelegramPreference
 func (s *Telegram) SetPreferences(ctx context.Context, userID int64, prefs TelegramPreferences) (TelegramPreferences, error) {
 	for category := range prefs.Categories {
 		switch category {
-		case "incidents", "work", "inventory", "attendance":
+		case "incidents", "work", "inventory", "attendance", "chat":
 		default:
 			return TelegramPreferences{}, Detail(400, "Неизвестная категория уведомлений.")
 		}
@@ -159,12 +161,17 @@ type telegramUpdate struct {
 		Data string            `json:"data"`
 	} `json:"callback_query"`
 	Message *struct {
-		From telegram.Identity `json:"from"`
-		Text string            `json:"text"`
-		Chat struct {
+		ID      int64             `json:"message_id"`
+		From    telegram.Identity `json:"from"`
+		Text    string            `json:"text"`
+		Caption string            `json:"caption"`
+		Chat    struct {
 			ID   int64  `json:"id"`
 			Type string `json:"type"`
 		} `json:"chat"`
+		ReplyTo *struct {
+			ID int64 `json:"message_id"`
+		} `json:"reply_to_message"`
 	} `json:"message"`
 }
 
@@ -272,6 +279,9 @@ func (s *Telegram) handleUpdate(ctx context.Context, update telegramUpdate) erro
 	if msg == nil || msg.Chat.Type != "private" {
 		return nil
 	}
+	if msg.ReplyTo != nil {
+		return s.handleChatReply(ctx, msg.Chat.ID, msg.ID, msg.ReplyTo.ID, msg.From.ID, msg.Text, msg.Caption)
+	}
 	args := strings.Fields(msg.Text)
 	if len(args) == 0 || (args[0] != "/start" && !strings.EqualFold(args[0], "/start@"+s.username)) {
 		return nil
@@ -306,6 +316,36 @@ func (s *Telegram) handleUpdate(ctx context.Context, update telegramUpdate) erro
 		data["reply_markup"] = map[string]any{"inline_keyboard": keyboard}
 	}
 	_ = s.call(ctx, "sendMessage", data, nil)
+	return nil
+}
+
+// handleChatReply — сотрудник ответил (Reply) на уведомление о сообщении клиента: текст уходит клиенту.
+// Ответы на другие сообщения бота игнорируются.
+func (s *Telegram) handleChatReply(ctx context.Context, chatID, messageID, replyTo, from int64, text, caption string) error {
+	var clientID, userID int64
+	err := s.pool.QueryRow(ctx, `SELECT d.chat_client_id,u.id FROM telegram_deliveries d
+		JOIN users u ON u.id=d.user_id AND u.telegram_id=$3 AND u.is_active
+		WHERE d.category='chat' AND d.chat_id=$1 AND d.message_id=$2 AND d.chat_client_id IS NOT NULL
+		ORDER BY d.id DESC LIMIT 1`, chatID, replyTo, from).Scan(&clientID, &userID)
+	if errors.Is(err, pgx.ErrNoRows) || s.ChatReply == nil {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if text == "" {
+		text = caption
+	}
+	answer := "✅ Отправлено клиенту."
+	if err := s.ChatReply(ctx, userID, clientID, text); err != nil {
+		var detail *DetailError
+		if !errors.As(err, &detail) {
+			return err
+		}
+		answer = "⚠️ " + detail.Detail + ". Клиенту можно отправить только текст."
+	}
+	_ = s.call(ctx, "sendMessage", map[string]any{"chat_id": chatID, "text": answer,
+		"reply_parameters": map[string]any{"message_id": messageID, "allow_sending_without_reply": true}}, nil)
 	return nil
 }
 

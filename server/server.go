@@ -107,6 +107,26 @@ func New() (*Server, error) {
 		c.Set(fiber.HeaderContentType, "application/manifest+json")
 		return c.SendFile("web/dist/manifest.webmanifest")
 	})
+	// Сайт мониторинга для клиентов — отдельное приложение Vite (monitoring.html).
+	// Без StrictRouting маршрут "/monitoring" ловит и "/monitoring/": редиректим только путь без слэша.
+	app.Get("/monitoring", func(c *fiber.Ctx) error {
+		if c.Path() == "/monitoring" {
+			target := "/monitoring/"
+			if q := string(c.Request().URI().QueryString()); q != "" {
+				target += "?" + q
+			}
+			return c.Redirect(target, fiber.StatusMovedPermanently)
+		}
+		c.Set(fiber.HeaderCacheControl, "no-cache")
+		return c.SendFile("web/dist/monitoring.html")
+	})
+	app.Get("/monitoring/*", func(c *fiber.Ctx) error {
+		if strings.Contains(c.Path(), ".") {
+			return fiber.ErrNotFound
+		}
+		c.Set(fiber.HeaderCacheControl, "no-cache")
+		return c.SendFile("web/dist/monitoring.html")
+	})
 	app.Get("*", func(c *fiber.Ctx) error {
 		if strings.Contains(c.Path(), ".") || strings.HasPrefix(c.Path(), "/assets/") {
 			return fiber.ErrNotFound
@@ -169,6 +189,8 @@ func registerRoutes(app *fiber.App, s Services) {
 	apihandler.RegisterSitesLive(api.Group("/crm", jwt), s.Pool, s.Deye, s.ValueClouds)
 	apihandler.RegisterCRM(api.Group("/crm", jwt), s.Pool)
 	apihandler.RegisterProviders(api.Group("/crm", jwt), s.Pool, s.Catalog, s.Deye)
+	apihandler.RegisterSupportChats(api.Group("/crm", jwt), s.Chat, s.Telegram != nil)
+	apihandler.RegisterSiteArchive(api.Group("/crm", jwt), s.Archive)
 
 	users := api.Group("/users", jwt, manager)
 	users.Get("", authH.ListUsers)
@@ -201,6 +223,7 @@ func registerRoutes(app *fiber.App, s Services) {
 	apihandler.RegisterCustomerEnergy(my, s.Pool, s.Deye, s.ValueClouds)
 	my.Get("/devices", deviceH.MyDevices)
 	my.Get("/telemetry", deviceH.MyTelemetry)
+	apihandler.RegisterMonitoring(my, s.Pool, s.Deye, s.Archive, s.Chat)
 
 	// Модемы: чтение — всем (каждый видит своё), изменение — admin/it_head.
 	// Права заданы на каждом маршруте: POST-запросы истории Deye — это чтение.
@@ -299,6 +322,7 @@ func (s *Server) startBackground(ctx context.Context) {
 	e := s.services
 	go e.Hub.Run(ctx)
 	go e.Background.Run(ctx)
+	go e.Archive.Run(ctx)
 	if e.Telegram != nil {
 		go e.Telegram.Run(ctx, e.Logger)
 		go e.Telegram.RunDelivery(ctx)

@@ -1575,6 +1575,8 @@ function ClientDetails({ id }: { id: string }) {
           </>
         }
         action={<div className="actions">
+          <a className="btn" href={"/monitoring/?client=" + id} title="Сайт мониторинга глазами клиента">Мониторинг клиента</a>
+          <Link className="btn" to={"/chats?client=" + id}>Чат с клиентом</Link>
           {access.data_grants?.clients?.edit && <button className="btn" onClick={() => setChange("edit")}>Изменить клиента</button>}
           {access.data_grants?.clients?.delete && <button className="btn danger" onClick={() => setChange("delete")}>Удалить клиента</button>}
           {access.requests?.create && <RequestLink client={c.id} />}

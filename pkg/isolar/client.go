@@ -295,33 +295,8 @@ func CloudTime(s string) time.Time {
 // основной экран устройства (getEnergyHour/Day/Month/Year: h00.., d01.., m01.., [{year,sumCount}]) и,
 // для части моделей, экран «dev-seventeen» (getDayData/getMonthData/getTotalData). По каждому полю берём большее.
 func (c *Client) DeviceEnergy(ctx context.Context, sn string, now time.Time, weekFrom int) (today, week, month, year, total float64, err error) {
-	num := func(v any) float64 {
-		switch x := v.(type) {
-		case float64:
-			return x
-		case string:
-			f, _ := strconv.ParseFloat(x, 64)
-			return f
-		}
-		return 0
-	}
-	// поля вида h00/d01/m01 → номер → значение
-	series := func(path, prefix string) (map[int]float64, error) {
-		var out map[string]any
-		if err := c.call(ctx, http.MethodPost, path, []kv{{"deviceSn", sn}}, &out); err != nil {
-			return nil, err
-		}
-		m := map[int]float64{}
-		for k, v := range out {
-			if len(k) < 2 || !strings.HasPrefix(k, prefix) {
-				continue
-			}
-			if n, err := strconv.Atoi(k[len(prefix):]); err == nil {
-				m[n] = num(v)
-			}
-		}
-		return m, nil
-	}
+	num := chartNumber
+	series := func(path, prefix string) (map[int]float64, error) { return c.chartSeries(ctx, sn, path, prefix) }
 	sum := func(m map[int]float64, from, to int) (s float64) {
 		for k, v := range m {
 			if k >= from && k <= to {
@@ -387,4 +362,38 @@ func (c *Client) DeviceEnergy(ctx context.Context, sn string, now time.Time, wee
 	}
 	week = math.Min(math.Max(week, today), month)
 	return today, week, month, year, total, nil
+}
+
+func chartNumber(v any) float64 {
+	switch x := v.(type) {
+	case float64:
+		return x
+	case string:
+		f, _ := strconv.ParseFloat(x, 64)
+		return f
+	}
+	return 0
+}
+
+// chartSeries читает график устройства с полями вида h00/d01/m01: номер → значение.
+func (c *Client) chartSeries(ctx context.Context, sn, path, prefix string) (map[int]float64, error) {
+	var out map[string]any
+	if err := c.call(ctx, http.MethodPost, path, []kv{{"deviceSn", sn}}, &out); err != nil {
+		return nil, err
+	}
+	m := map[int]float64{}
+	for k, v := range out {
+		if len(k) < 2 || !strings.HasPrefix(k, prefix) {
+			continue
+		}
+		if n, err := strconv.Atoi(k[len(prefix):]); err == nil {
+			m[n] = chartNumber(v)
+		}
+	}
+	return m, nil
+}
+
+// MonthDays — выработка инвертора по дням текущего месяца (по времени облака, UTC+8), кВт·ч: день → значение.
+func (c *Client) MonthDays(ctx context.Context, sn string) (map[int]float64, error) {
+	return c.chartSeries(ctx, sn, "/deviceData/chart/getEnergyDay", "d")
 }

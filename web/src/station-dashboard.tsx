@@ -79,7 +79,26 @@ type WattSeekBalance = {
   feedIn: number | null;
   pvUsed: number | null;
 };
-type History = { stationDataItems: EnergyPoint[]; balance?: WattSeekBalance | null };
+// Баланс дня WattSeek приходит с полями облака (genValue, useValue…), а кольца дашборда ждут WattSeekBalance.
+type WattSeekRawBalance = {
+  genValue?: number | null;
+  useValue?: number | null;
+  buyValue?: number | null;
+  onGridValue?: number | null;
+  selfGenAndUseValue?: number | null;
+};
+function wattSeekBalance(raw: WattSeekRawBalance | null | undefined): WattSeekBalance | null {
+  if (!raw) return null;
+  const v = (x: number | null | undefined) => (typeof x === "number" && Number.isFinite(x) ? x : null);
+  return {
+    production: v(raw.genValue),
+    consumption: v(raw.useValue),
+    purchased: v(raw.buyValue),
+    feedIn: v(raw.onGridValue),
+    pvUsed: v(raw.selfGenAndUseValue),
+  };
+}
+type History = { stationDataItems: EnergyPoint[]; balance?: WattSeekRawBalance | null };
 type Period = { mode: "D" | "M" | "Y" | "T"; date: string };
 type BridgeRequest = {
   channel: string;
@@ -813,7 +832,7 @@ function StationOverview({ site, live }: { site: Station; live?: Live }) {
             const value =
               message.context === "solar"
                 ? kind === "balance"
-                  ? result.balance ?? null
+                  ? wattSeekBalance(result.balance)
                   : balance(result.stationDataItems)
                 : message.context === "power"
                   ? powerRows(result.stationDataItems, site.timezone)

@@ -311,6 +311,12 @@ export function useStream(role: string, enabled = true) {
           });
         }
         if (m.type === "modem" && m.modem) modems.set(m.modem.id, m.modem);
+        if (role !== "user" && (m.type === "chat" || m.type === "chat_read")) {
+          // чат с клиентами: список, счётчик и открытая переписка обновятся из сервера
+          void cache.invalidateQueries({
+            predicate: (q) => String(q.queryKey[0]).startsWith("/crm/chats"),
+          });
+        }
         if (m.type === "alert") {
           const a = m.alert;
           const item: AlertItem = {

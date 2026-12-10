@@ -1021,6 +1021,165 @@ const docTemplate = `{
                 }
             }
         },
+        "/crm/chats": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "CRM · Чаты"
+                ],
+                "summary": "Переписки с клиентами",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/services.ChatConversation"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/crm/chats/unread": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "CRM · Чаты"
+                ],
+                "summary": "Сколько клиентов ждут ответа",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/crm/chats/{client}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "CRM · Чаты"
+                ],
+                "summary": "Переписка с клиентом",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID клиента",
+                        "name": "client",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Сообщения старше этого id",
+                        "name": "before",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Сообщения новее этого id",
+                        "name": "after",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/services.ChatMessage"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "CRM · Чаты"
+                ],
+                "summary": "Ответить клиенту",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID клиента",
+                        "name": "client",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Текст сообщения",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/api.chatInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/services.ChatMessage"
+                        }
+                    }
+                }
+            }
+        },
+        "/crm/chats/{client}/read": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "CRM · Чаты"
+                ],
+                "summary": "Отметить сообщения клиента прочитанными",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID клиента",
+                        "name": "client",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
         "/crm/ems/gateways": {
             "get": {
                 "security": [
@@ -2185,6 +2344,53 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/deye.StationAlertListResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/crm/sites/{id}/archive": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "CRM · Объекты"
+                ],
+                "summary": "Архив энергии станции по дням",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID объекта",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "YYYY-MM-DD, включительно",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "YYYY-MM-DD, не включая",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/services.EnergyDay"
+                            }
                         }
                     }
                 }
@@ -5291,6 +5497,118 @@ const docTemplate = `{
                 }
             }
         },
+        "/my/chat": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "Мониторинг клиента"
+                ],
+                "summary": "Переписка с поддержкой",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Сообщения старше этого id",
+                        "name": "before",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Сообщения новее этого id",
+                        "name": "after",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/services.ChatMessage"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "Мониторинг клиента"
+                ],
+                "summary": "Написать в поддержку",
+                "parameters": [
+                    {
+                        "description": "Текст сообщения",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/api.chatInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/services.ChatMessage"
+                        }
+                    }
+                }
+            }
+        },
+        "/my/chat/read": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "Мониторинг клиента"
+                ],
+                "summary": "Отметить ответы поддержки прочитанными",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/my/chat/unread": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "Мониторинг клиента"
+                ],
+                "summary": "Число непрочитанных ответов поддержки",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
         "/my/devices/": {
             "get": {
                 "security": [
@@ -5410,6 +5728,205 @@ const docTemplate = `{
                 }
             }
         },
+        "/my/sites/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "Мониторинг клиента"
+                ],
+                "summary": "Станция клиента",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID станции из /my/sites",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/my/sites/{id}/alerts": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "Мониторинг клиента"
+                ],
+                "summary": "Аварии станции клиента за 30 дней",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID станции",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/my/sites/{id}/archive": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Для WattSeek и i.Solar: сервер раз в 30 минут сохраняет энергию дня и догружает прошлое.",
+                "tags": [
+                    "Мониторинг клиента"
+                ],
+                "summary": "Архив энергии станции по дням",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID станции",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "YYYY-MM-DD, включительно",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "YYYY-MM-DD, не включая",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/services.EnergyDay"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/my/sites/{id}/history": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Тот же ответ, что /crm/sites/{id}/history.",
+                "tags": [
+                    "Мониторинг клиента"
+                ],
+                "summary": "История станции клиента",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID станции",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "enum": [
+                            "D",
+                            "M",
+                            "Y",
+                            "T"
+                        ],
+                        "type": "string",
+                        "description": "D, M, Y или T",
+                        "name": "mode",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "YYYY-MM-DD, YYYY-MM или YYYY",
+                        "name": "date",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Для WattSeek: power или balance",
+                        "name": "kind",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/my/sites/{id}/telemetry": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Тот же ответ, что /crm/sites/{id}/telemetry.",
+                "tags": [
+                    "Мониторинг клиента"
+                ],
+                "summary": "Текущие потоки станции клиента",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID станции",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
         "/my/telemetry/": {
             "get": {
                 "security": [
@@ -5446,6 +5963,112 @@ const docTemplate = `{
                             "items": {
                                 "$ref": "#/definitions/types.Telemetry"
                             }
+                        }
+                    }
+                }
+            }
+        },
+        "/my/valueclouds/sites/{id}/alerts": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "Мониторинг клиента"
+                ],
+                "summary": "Аварии станции ValueClouds клиента",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID станции",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/my/valueclouds/sites/{id}/history": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "Мониторинг клиента"
+                ],
+                "summary": "История станции ValueClouds клиента",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID станции",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "D, M, Y, T",
+                        "name": "mode",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Дата выбранного периода",
+                        "name": "date",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/my/valueclouds/sites/{id}/telemetry": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "Мониторинг клиента"
+                ],
+                "summary": "Телеметрия станции ValueClouds клиента",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID станции",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
                         }
                     }
                 }
@@ -5978,6 +6601,14 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "mode": {
+                    "type": "string"
+                }
+            }
+        },
+        "api.chatInput": {
+            "type": "object",
+            "properties": {
+                "body": {
                     "type": "string"
                 }
             }
@@ -7308,6 +7939,55 @@ const docTemplate = `{
                 }
             }
         },
+        "services.ChatConversation": {
+            "type": "object",
+            "properties": {
+                "client_id": {
+                    "type": "integer"
+                },
+                "client_name": {
+                    "type": "string"
+                },
+                "client_phone": {
+                    "type": "string"
+                },
+                "last": {
+                    "$ref": "#/definitions/services.ChatMessage"
+                },
+                "unread": {
+                    "type": "integer"
+                }
+            }
+        },
+        "services.ChatMessage": {
+            "type": "object",
+            "properties": {
+                "author_name": {
+                    "type": "string"
+                },
+                "body": {
+                    "type": "string"
+                },
+                "client_id": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "from_client": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "read_at": {
+                    "type": "string"
+                },
+                "via": {
+                    "type": "string"
+                }
+            }
+        },
         "services.DeyeImportRequest": {
             "type": "object",
             "properties": {
@@ -7342,6 +8022,26 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "station_power_scale": {
+                    "type": "number"
+                }
+            }
+        },
+        "services.EnergyDay": {
+            "type": "object",
+            "properties": {
+                "consumption": {
+                    "type": "number"
+                },
+                "day": {
+                    "type": "string"
+                },
+                "feed_in": {
+                    "type": "number"
+                },
+                "production": {
+                    "type": "number"
+                },
+                "purchased": {
                     "type": "number"
                 }
             }

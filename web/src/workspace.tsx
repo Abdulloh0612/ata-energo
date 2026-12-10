@@ -22,6 +22,7 @@ import {
   PanelLeftOpen,
   UtilityPole,
   Router as RouterIcon,
+  MessagesSquare,
   Warehouse,
   Search,
   ShieldCheck,
@@ -79,6 +80,7 @@ const Portal = lazy(() =>
   import("./portal").then((m) => ({ default: m.Portal })),
 );
 const Stock = lazy(() => import("./stock"));
+const Chats = lazy(() => import("./chats"));
 const EmsGateways = lazy(() => import("./ems"));
 const nav = [
   { key: "overview", to: "/", label: "Обзор", icon: Sun },
@@ -87,6 +89,7 @@ const nav = [
   { key: "telemetry", to: "/telemetry", label: "Телеметрия", icon: ChartNoAxesCombined },
   { key: "alerts", to: "/alerts", label: "Аварии", icon: TriangleAlert },
   { key: "work", to: "/work", label: "Заявки и задачи", icon: ClipboardList },
+  { key: "chats", to: "/chats", label: "Чаты", icon: MessagesSquare },
   { key: "integrations", to: "/integrations", label: "Интеграции", icon: UtilityPole },
   { key: "stock", to: "/stock", label: "Склад", icon: Warehouse },
   { key: "ems", to: "/ems", label: "EMS-шлюзы", icon: RouterIcon },
@@ -231,6 +234,7 @@ function Profile() {
               work: "Выезды и задачи",
               inventory: "Склад",
               attendance: "Посещаемость",
+              chat: "Сообщения клиентов",
             }).map(([key, title]) => (
               <p key={key}>
                 <label>
@@ -306,6 +310,10 @@ function Shell() {
     loc = useLocation(),
     navigate = useNavigate(),
     compact = usePrefs((s) => s.compact);
+  useEffect(() => {
+    // клиенты в браузере смотрят станцию на отдельном сайте мониторинга; Telegram Mini App остаётся прежним
+    if (customer && !telegram) location.replace("/monitoring/");
+  }, [customer]);
   const canMonitor = customer || access.sections.alerts;
   const canStream = customer || (access.live_stream ?? access.sections.overview);
   const stream = useStream(me.role, canStream),
@@ -314,7 +322,8 @@ function Shell() {
     [bell, setBell] = useState(false);
   const alerts = useList<AlertItem[]>("/alerts", canMonitor),
     seq = useRef(0),
-    links = nav.filter((n) => (["stock", "ems"].includes(n.key) ? me.role === "admin" : n.key === "work" ? access.requests.view || access.tasks.view : access.sections[n.key]));
+    links = nav.filter((n) => (["stock", "ems"].includes(n.key) ? me.role === "admin" : n.key === "work" ? access.requests.view || access.tasks.view : n.key === "chats" ? access.sections.clients : access.sections[n.key]));
+  const chatUnread = useList<{ count: number }>("/crm/chats/unread", !customer && !!access.sections.clients, 60000);
   useEffect(() => {
     setMobile(false);
     setBell(false);
@@ -361,7 +370,7 @@ function Shell() {
   }, [customer, pageLabel]);
   const groups = [
     { title: "Мониторинг", keys: ["overview", "sites", "telemetry", "alerts"] },
-    { title: "Работа", keys: ["clients", "work", "stock"] },
+    { title: "Работа", keys: ["clients", "chats", "work", "stock"] },
     { title: "Настройки", keys: ["integrations", "ems", "admin"] },
   ];
   const navItems = groups.map(({ title, keys }) => {
@@ -374,6 +383,11 @@ function Shell() {
           <NavLink key={n.key} to={n.to} end={n.to === "/"} title={n.label} aria-label={n.label} onClick={() => setMobile(false)}>
             <n.icon size={18} aria-hidden="true" />
             <span>{n.label}</span>
+            {n.key === "chats" && !!chatUnread.data?.count && (
+              <em className="nav-badge" aria-label={"Непрочитанных: " + chatUnread.data.count}>
+                {chatUnread.data.count}
+              </em>
+            )}
           </NavLink>
         ))}
       </div>
@@ -507,6 +521,7 @@ function Shell() {
                     <Route path="/tasks" element={<LegacyWork kind="tasks" />} />
                   </>
                 )}
+                {access.sections.clients && <Route path="/chats" element={<Chats />} />}
                 {access.sections.integrations && (
                   <Route path="/integrations" element={<Integrations />} />
                 )}
