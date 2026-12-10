@@ -246,7 +246,7 @@ func RegisterValueClouds(router fiber.Router, pool *pgxpool.Pool, s *services.Va
 	// @Param id path string true "ID аккаунта или объекта"
 	// @Success 200 {object} map[string]interface{}
 	// @Router /crm/valueclouds/sites/{id}/telemetry [get]
-	sites.Get("/:id/telemetry", func(c *fiber.Ctx) error {
+	telemetry := func(c *fiber.Ctx) error {
 		cl, devices, err := target(c)
 		if err != nil {
 			return valueCloudsFail(c, err)
@@ -286,7 +286,8 @@ func RegisterValueClouds(router fiber.Router, pool *pgxpool.Pool, s *services.Va
 			first = flows[0]
 		}
 		return c.JSON(fiber.Map{"station": nil, "latest": fiber.Map{"lastUpdateTime": updated}, "flow": vcCompleteFlow(flows, len(devices)), "inverter_flow": first, "devices": items, "readings": readings, "warnings": warnings})
-	})
+	}
+	sites.Get("/:id/telemetry", telemetry)
 	// @Summary Показания инвертора ValueClouds
 	// @Tags ValueClouds
 	// @Security BearerAuth
@@ -369,7 +370,7 @@ func RegisterValueClouds(router fiber.Router, pool *pgxpool.Pool, s *services.Va
 	// @Param id path string true "ID аккаунта или объекта"
 	// @Success 200 {object} map[string]interface{}
 	// @Router /crm/valueclouds/sites/{id}/alerts [get]
-	sites.Get("/:id/alerts", func(c *fiber.Ctx) error {
+	alerts := func(c *fiber.Ctx) error {
 		cl, devices, err := target(c)
 		if err != nil {
 			return valueCloudsFail(c, err)
@@ -379,7 +380,8 @@ func RegisterValueClouds(router fiber.Router, pool *pgxpool.Pool, s *services.Va
 			return valueCloudsFail(c, err)
 		}
 		return c.JSON(fiber.Map{"stationAlertItems": alerts})
-	})
+	}
+	sites.Get("/:id/alerts", alerts)
 	// @Summary История станции ValueClouds
 	// @Tags ValueClouds
 	// @Security BearerAuth
@@ -388,7 +390,7 @@ func RegisterValueClouds(router fiber.Router, pool *pgxpool.Pool, s *services.Va
 	// @Param date query string false "Дата выбранного периода"
 	// @Success 200 {object} map[string]interface{}
 	// @Router /crm/valueclouds/sites/{id}/history [get]
-	sites.Get("/:id/history", func(c *fiber.Ctx) error {
+	history := func(c *fiber.Ctx) error {
 		cl, devices, err := target(c)
 		if err != nil {
 			return valueCloudsFail(c, err)
@@ -398,7 +400,8 @@ func RegisterValueClouds(router fiber.Router, pool *pgxpool.Pool, s *services.Va
 			return valueCloudsFail(c, err)
 		}
 		return c.JSON(fiber.Map{"stationDataItems": points})
-	})
+	}
+	sites.Get("/:id/history", history)
 	// @Summary История инвертора ValueClouds
 	// @Tags ValueClouds
 	// @Security BearerAuth
@@ -422,6 +425,33 @@ func RegisterValueClouds(router fiber.Router, pool *pgxpool.Pool, s *services.Va
 		}
 		return c.JSON(fiber.Map{"dataList": vcInverterHistory(points)})
 	})
+
+	// Сайт мониторинга: те же данные станции для её клиента.
+	mine := router.Group("/my/valueclouds/sites", middleware.ClientOnly(), bounded)
+	own := ownSite(pool)
+	// @Summary Телеметрия станции ValueClouds клиента
+	// @Tags Мониторинг клиента
+	// @Security BearerAuth
+	// @Param id path string true "ID станции"
+	// @Success 200 {object} map[string]interface{}
+	// @Router /my/valueclouds/sites/{id}/telemetry [get]
+	mine.Get("/:id/telemetry", own, telemetry)
+	// @Summary Аварии станции ValueClouds клиента
+	// @Tags Мониторинг клиента
+	// @Security BearerAuth
+	// @Param id path string true "ID станции"
+	// @Success 200 {object} map[string]interface{}
+	// @Router /my/valueclouds/sites/{id}/alerts [get]
+	mine.Get("/:id/alerts", own, alerts)
+	// @Summary История станции ValueClouds клиента
+	// @Tags Мониторинг клиента
+	// @Security BearerAuth
+	// @Param id path string true "ID станции"
+	// @Param mode query string true "D, M, Y, T"
+	// @Param date query string false "Дата выбранного периода"
+	// @Success 200 {object} map[string]interface{}
+	// @Router /my/valueclouds/sites/{id}/history [get]
+	mine.Get("/:id/history", own, history)
 }
 func vcDeviceView(d valueclouds.Device) fiber.Map {
 	return fiber.Map{"deviceId": d.Key(), "deviceSn": d.SN, "deviceType": "INVERTER", "name": d.Name, "connectStatus": d.Status, "productId": strconv.Itoa(d.Code)}

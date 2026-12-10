@@ -36,6 +36,9 @@ func customCRMAccess(c *fiber.Ctx, u *types.User) bool {
 			return view("devices")
 		}
 		return method == fiber.MethodPut && u.EffectiveDataGrants()["devices"].Edit
+	case belongs("/api/crm/chats"):
+		// переписка с клиентами — тем, кто видит клиентов
+		return view("clients")
 	case belongs("/api/crm/generation"):
 		return view("telemetry") && isSafe(method)
 	case path == "/api/crm/providers":

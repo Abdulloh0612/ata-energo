@@ -39,6 +39,8 @@ type Services struct {
 	Catalog     *services.ProviderCatalog
 	MQTT        *services.MQTTWorker
 	EMS         *services.EMSService
+	Chat        *services.ChatService
+	Archive     *services.EnergyArchive
 }
 
 func NewServices(e Essentials) (Services, error) {
@@ -112,6 +114,13 @@ func NewServices(e Essentials) (Services, error) {
 	background := services.NewBackgroundService(telemetrySvc, modemRepo, e.Logger,
 		EnvBool(e.Vars[DemoModeVar]), EnvSeconds(e.Vars[DemoIntervalVar], 2))
 
+	// Сайт мониторинга клиентов: чат с поддержкой и архив энергии WattSeek / i.Solar
+	chatSvc := services.NewChatService(e.Pool, e.Hub)
+	if telegramSvc != nil {
+		telegramSvc.ChatReply = chatSvc.ReplyFromTelegram
+	}
+	archive := services.NewEnergyArchive(e.Pool, wattSeekSvc, iSolarSvc, e.Logger)
+
 	var mqttWorker *services.MQTTWorker
 	if EnvBool(e.Vars[MQTTEnabledVar]) {
 		mqttWorker = services.NewMQTTWorker(services.MQTTConfig{
@@ -145,6 +154,8 @@ func NewServices(e Essentials) (Services, error) {
 		Catalog:     services.NewProviderCatalog(e.Pool, catalogAdapters),
 		MQTT:        mqttWorker,
 		EMS:         services.NewEMSService(e.Pool, e.Logger, EnvSeconds(e.Vars[EMSPollIntervalVar], 60)),
+		Chat:        chatSvc,
+		Archive:     archive,
 	}, nil
 }
 

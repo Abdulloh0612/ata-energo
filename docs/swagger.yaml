@@ -15,6 +15,11 @@ definitions:
       mode:
         type: string
     type: object
+  api.chatInput:
+    properties:
+      body:
+        type: string
+    type: object
   api.crmRole:
     properties:
       code:
@@ -891,6 +896,38 @@ definitions:
       voltage:
         type: integer
     type: object
+  services.ChatConversation:
+    properties:
+      client_id:
+        type: integer
+      client_name:
+        type: string
+      client_phone:
+        type: string
+      last:
+        $ref: '#/definitions/services.ChatMessage'
+      unread:
+        type: integer
+    type: object
+  services.ChatMessage:
+    properties:
+      author_name:
+        type: string
+      body:
+        type: string
+      client_id:
+        type: integer
+      created_at:
+        type: string
+      from_client:
+        type: boolean
+      id:
+        type: integer
+      read_at:
+        type: string
+      via:
+        type: string
+    type: object
   services.DeyeImportRequest:
     properties:
       client:
@@ -914,6 +951,19 @@ definitions:
       station_id:
         type: integer
       station_power_scale:
+        type: number
+    type: object
+  services.EnergyDay:
+    properties:
+      consumption:
+        type: number
+      day:
+        type: string
+      feed_in:
+        type: number
+      production:
+        type: number
+      purchased:
         type: number
     type: object
   services.LoginResult:
@@ -2076,6 +2126,103 @@ paths:
       summary: Список исполнителей
       tags:
       - CRM
+  /crm/chats:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/services.ChatConversation'
+            type: array
+      security:
+      - BearerAuth: []
+      summary: Переписки с клиентами
+      tags:
+      - CRM · Чаты
+  /crm/chats/{client}:
+    get:
+      parameters:
+      - description: ID клиента
+        in: path
+        name: client
+        required: true
+        type: integer
+      - description: Сообщения старше этого id
+        in: query
+        name: before
+        type: integer
+      - description: Сообщения новее этого id
+        in: query
+        name: after
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/services.ChatMessage'
+            type: array
+      security:
+      - BearerAuth: []
+      summary: Переписка с клиентом
+      tags:
+      - CRM · Чаты
+    post:
+      parameters:
+      - description: ID клиента
+        in: path
+        name: client
+        required: true
+        type: integer
+      - description: Текст сообщения
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/api.chatInput'
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/services.ChatMessage'
+      security:
+      - BearerAuth: []
+      summary: Ответить клиенту
+      tags:
+      - CRM · Чаты
+  /crm/chats/{client}/read:
+    post:
+      parameters:
+      - description: ID клиента
+        in: path
+        name: client
+        required: true
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Отметить сообщения клиента прочитанными
+      tags:
+      - CRM · Чаты
+  /crm/chats/unread:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Сколько клиентов ждут ответа
+      tags:
+      - CRM · Чаты
   /crm/ems/gateways:
     get:
       responses:
@@ -2772,6 +2919,36 @@ paths:
       security:
       - BearerAuth: []
       summary: Аварии облачной станции за последние 30 дней
+      tags:
+      - CRM · Объекты
+  /crm/sites/{id}/archive:
+    get:
+      parameters:
+      - description: ID объекта
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: YYYY-MM-DD, включительно
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: YYYY-MM-DD, не включая
+        in: query
+        name: to
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/services.EnergyDay'
+            type: array
+      security:
+      - BearerAuth: []
+      summary: Архив энергии станции по дням
       tags:
       - CRM · Объекты
   /crm/sites/{id}/client:
@@ -4749,6 +4926,73 @@ paths:
       summary: Текущие данные станции Deye
       tags:
       - Deye
+  /my/chat:
+    get:
+      parameters:
+      - description: Сообщения старше этого id
+        in: query
+        name: before
+        type: integer
+      - description: Сообщения новее этого id
+        in: query
+        name: after
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/services.ChatMessage'
+            type: array
+      security:
+      - BearerAuth: []
+      summary: Переписка с поддержкой
+      tags:
+      - Мониторинг клиента
+    post:
+      parameters:
+      - description: Текст сообщения
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/api.chatInput'
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/services.ChatMessage'
+      security:
+      - BearerAuth: []
+      summary: Написать в поддержку
+      tags:
+      - Мониторинг клиента
+  /my/chat/read:
+    post:
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Отметить ответы поддержки прочитанными
+      tags:
+      - Мониторинг клиента
+  /my/chat/unread:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Число непрочитанных ответов поддержки
+      tags:
+      - Мониторинг клиента
   /my/devices/:
     get:
       responses:
@@ -4820,6 +5064,134 @@ paths:
       summary: Мои объекты
       tags:
       - Личный кабинет
+  /my/sites/{id}:
+    get:
+      parameters:
+      - description: ID станции из /my/sites
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Станция клиента
+      tags:
+      - Мониторинг клиента
+  /my/sites/{id}/alerts:
+    get:
+      parameters:
+      - description: ID станции
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Аварии станции клиента за 30 дней
+      tags:
+      - Мониторинг клиента
+  /my/sites/{id}/archive:
+    get:
+      description: 'Для WattSeek и i.Solar: сервер раз в 30 минут сохраняет энергию
+        дня и догружает прошлое.'
+      parameters:
+      - description: ID станции
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: YYYY-MM-DD, включительно
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: YYYY-MM-DD, не включая
+        in: query
+        name: to
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/services.EnergyDay'
+            type: array
+      security:
+      - BearerAuth: []
+      summary: Архив энергии станции по дням
+      tags:
+      - Мониторинг клиента
+  /my/sites/{id}/history:
+    get:
+      description: Тот же ответ, что /crm/sites/{id}/history.
+      parameters:
+      - description: ID станции
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: D, M, Y или T
+        enum:
+        - D
+        - M
+        - "Y"
+        - T
+        in: query
+        name: mode
+        required: true
+        type: string
+      - description: YYYY-MM-DD, YYYY-MM или YYYY
+        in: query
+        name: date
+        type: string
+      - description: 'Для WattSeek: power или balance'
+        in: query
+        name: kind
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: История станции клиента
+      tags:
+      - Мониторинг клиента
+  /my/sites/{id}/telemetry:
+    get:
+      description: Тот же ответ, что /crm/sites/{id}/telemetry.
+      parameters:
+      - description: ID станции
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Текущие потоки станции клиента
+      tags:
+      - Мониторинг клиента
   /my/telemetry/:
     get:
       parameters:
@@ -4846,6 +5218,72 @@ paths:
       summary: Последние показания своих устройств (роль user). ?limit=100 ?device=ID
       tags:
       - Devices
+  /my/valueclouds/sites/{id}/alerts:
+    get:
+      parameters:
+      - description: ID станции
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Аварии станции ValueClouds клиента
+      tags:
+      - Мониторинг клиента
+  /my/valueclouds/sites/{id}/history:
+    get:
+      parameters:
+      - description: ID станции
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: D, M, Y, T
+        in: query
+        name: mode
+        required: true
+        type: string
+      - description: Дата выбранного периода
+        in: query
+        name: date
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: История станции ValueClouds клиента
+      tags:
+      - Мониторинг клиента
+  /my/valueclouds/sites/{id}/telemetry:
+    get:
+      parameters:
+      - description: ID станции
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Телеметрия станции ValueClouds клиента
+      tags:
+      - Мониторинг клиента
   /users/:
     get:
       parameters:
