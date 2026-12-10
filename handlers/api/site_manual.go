@@ -98,7 +98,7 @@ func manualSiteID(c *fiber.Ctx) (int64, error) {
 func siteFields(u *types.User) []string {
 	fields := []string{}
 	if u.IsCustomCRMRole() && !u.CanViewData("clients") {
-		fields = append(fields, "client_id", "client_name")
+		fields = append(fields, "client_id", "client_name", "can_assign", "can_unassign")
 	}
 	if u.IsCustomCRMRole() && !u.CanViewData("devices") {
 		fields = append(fields, "modem_ids", "device_count", "devices")

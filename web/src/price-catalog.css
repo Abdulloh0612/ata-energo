@@ -1,0 +1,142 @@
+.pc {
+  --pine: #193e37;
+  --muted: #526560;
+  --line: #d4dfd9;
+  color: #152f2a;
+  background: #f5f8f6;
+  min-height: 100vh;
+  font-size: 1rem;
+}
+.pc-wrap { width: min(1180px, calc(100% - 64px)); margin-inline: auto; }
+.pc-nav { background: white; border-bottom: 1px solid var(--line); }
+.pc-nav .pc-wrap, .pc-list-head, .pc-tools, .pc-results, .pc-tile-top, .pc-tile-foot, .pc-detail-head, .pc-dialog-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+}
+.pc-nav .pc-wrap { min-height: 70px; }
+.pc-nav img { width: 146px; height: auto; display: block; }
+.pc-main { padding-block: 25px 64px; }
+.pc .pc-button, .pc .pc-icon {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px;
+  border: 1px solid var(--line); background: white; color: var(--pine); border-radius: 9px; padding: 8px 15px; font-size: .9rem; font-weight: 600;
+}
+.pc .pc-button:hover, .pc .pc-icon:hover { background: #edf4ef; }
+.pc .pc-icon { width: 42px; padding: 0; }
+.pc .pc-primary { background: var(--pine); color: white; border-color: var(--pine); }
+.pc .pc-primary:hover { background: #245347; }
+.pc .pc-hero {
+  min-height: 215px; padding: clamp(24px,4vw,54px); display: flex; align-items: center;
+  background: linear-gradient(95deg, #082b28f5 2%, #10362fe6 29%, #16383188 61%, #152f2a0d), url("./assets/solar-field.webp") center 52% / cover;
+  color: white; border-radius: 19px;
+}
+.pc-hero p { font-size: .92rem; font-weight: 600; color: #dbede2; margin-bottom: 10px; }
+.pc .pc-hero h1 { font-size: clamp(2.2rem,4.3vw,3.6rem); letter-spacing: -.055em; max-width: 16ch; line-height: 1.04; font-weight: 650; }
+.pc-list-head { margin-block: 31px 18px; }
+.pc-list-head h2, .pc-section h2 { font-size: clamp(1.4rem,2.5vw,1.9rem); letter-spacing: -.045em; font-weight: 650; }
+.pc .pc-search { display: flex; flex-direction: row; align-items: center; gap: 9px; padding: 0 12px; background: white; border: 1px solid var(--line); border-radius: 9px; color: var(--muted); min-width: 0; }
+.pc .pc-search input { border: 0; background: transparent; padding: 9px 0; width: 210px; min-height: 42px; height: auto; }
+.pc .pc-search:focus-within { outline: 2px solid #49846d; outline-offset: 2px; }
+.pc .pc-search input:focus { outline: none; box-shadow: none; }
+.pc-tools { flex-wrap: wrap; padding-block: 3px 17px; border-bottom: 1px solid var(--line); }
+.pc-tabs, .pc-selects, .pc-actions, .pc-crumb, .pc-tile-facts, .pc-tile-facts span { display: flex; align-items: center; gap: 8px; }
+.pc-tabs { padding: 4px; background: #e5ece7; border-radius: 11px; gap: 3px; }
+.pc-tabs button { background: transparent; border: 0; border-radius: 8px; display: inline-flex; align-items: center; gap: 7px; padding: 8px 13px; font-size: .9rem; font-weight: 600; color: #42584e; }
+.pc-tabs button[aria-pressed="true"] { background: var(--pine); color: white; }
+.pc-tabs button span { opacity: .85; font-size: .78rem; }
+.pc .pc-selects select, .pc-editor select {
+  appearance: none; width: auto; min-height: 42px; height: auto; padding: 8px 32px 8px 12px; border: 1px solid var(--line); border-radius: 9px; background-color: white;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%233b574a' stroke-width='1.7'%3E%3Cpath d='m3 5 4 4 4-4'/%3E%3C/svg%3E");
+  background-position: right 10px center; background-repeat: no-repeat; color: var(--pine); font-size: .9rem;
+}
+.pc-results { min-height: 48px; font-size: .875rem; color: var(--muted); }
+.pc-results button, .pc-crumb a { font-weight: 600; color: var(--pine); text-decoration: underline; text-underline-offset: 3px; background: none; border: none; }
+.pc-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; }
+.pc-tile { background: white; border: 1px solid var(--line); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; transition: border-color .16s ease, box-shadow .16s ease; }
+.pc-tile:hover { border-color: #779c8d; box-shadow: 0 4px 16px #18382f0d; }
+.pc .pc-tile h3 { font-size: 1.2rem; font-weight: 650; letter-spacing: -.035em; margin-block: 16px 9px; overflow-wrap: anywhere; line-height: 1.32; }
+.pc-tile-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; color: #356953; background: #e9f3ed; }
+.pc-pv .pc-tile-icon { color: #936014; background: #fff1c9; }
+.pc-category { color: var(--muted); font-weight: 600; font-size: .82rem; }
+.pc-tile-facts { flex-wrap: wrap; gap: 16px; }
+.pc-tile-facts span, .pc-model { color: var(--muted); font-size: .88rem; }
+.pc-tile-facts svg { width: 15px; height: 15px; }
+.pc-model { margin-block: 5px 17px; overflow-wrap: anywhere; }
+.pc-tile-foot { border-top: 1px solid #e0e8e2; padding-top: 12px; margin-top: auto; }
+.pc-tile-foot span, .pc-totals span, .pc-totals small { display: block; font-size: .84rem; }
+.pc-tile-foot span { color: var(--muted); }
+.pc-tile-foot strong, .pc-totals strong { display: block; font-size: 1.45rem; line-height: 1.3; font-weight: 650; letter-spacing: -.04em; }
+.pc-mobile-chevron, .pc-cell-label { display: none; }
+.pc-crumb { font-size: .9rem; color: var(--muted); padding: 3px 0 21px; }
+.pc-detail-head { align-items: flex-start; }
+.pc-detail h1, .pc-editor h1 { font-size: clamp(1.9rem,4vw,3rem); line-height: 1.12; letter-spacing: -.045em; margin: 7px 0 10px; overflow-wrap: anywhere; }
+.pc-meta, .pc-detail-head p, .pc-fieldset p { color: var(--muted); }
+.pc-meta { font-size: .9rem; font-weight: 600; }
+.pc-totals { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin-top: 22px; }
+.pc-totals > div { padding: 18px; border: 1px solid var(--line); background: white; border-radius: 12px; }
+.pc-totals > div:last-child { background: var(--pine); color: white; }
+.pc-totals strong { margin-top: 4px; }
+.pc-section { margin-top: 27px; }
+.pc-section h2 { margin-bottom: 12px; }
+.pc-table { width: 100%; border-collapse: separate; border-spacing: 0; background: white; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: .93rem; }
+.pc-table th, .pc-table td { padding: 10px 13px; text-align: left; border: none; white-space: normal; vertical-align: top; }
+.pc-table th { color: #445a50; background: #e9f0ec; text-transform: none; letter-spacing: normal; font-weight: 600; }
+.pc-table tr + tr td { border-top: 1px solid #e1e9e4; }
+.pc-table td:last-child { font-variant-numeric: tabular-nums; }
+.pc-terms { max-width: 85ch; margin-bottom: 15px; white-space: pre-line; }
+.pc-state, .pc-fieldset { border: 1px solid var(--line); background: white; border-radius: 13px; padding: 20px; }
+.pc-state p { margin-bottom: 10px; }
+.pc-dialog { position: fixed; inset: 0; margin: auto; width: min(410px,calc(100% - 28px)); max-height: 90vh; padding: 24px; border: 1px solid var(--line); border-radius: 15px; color: var(--pine); background: #fff; box-shadow: 0 20px 80px #10292040; }
+.pc-dialog::backdrop { background: #10282085; }
+.pc-dialog form, .pc-edit-body { display: grid; gap: 16px; margin-top: 18px; min-width: 0; }
+.pc-dialog label, .pc-editor label { display: grid; gap: 5px; font-size: .9rem; min-width: 0; }
+.pc-dialog input, .pc-editor input, .pc-editor textarea, .pc-editor select { width: 100%; }
+.pc-editor textarea { resize: vertical; }
+.pc-fieldset { display: grid; gap: 13px; min-width: 0; }
+.pc-fieldset legend { font-weight: 650; padding: 0 5px; }
+.pc-edit-fields, .pc-edit-row { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,140px),1fr)); align-items: end; gap: 12px; }
+.pc-edit-row { border-bottom: 1px solid var(--line); padding-bottom: 14px; }
+.pc-fieldset > button { justify-self: start; }
+.pc-error { color: #9b231e; }
+.pc-notice { background: #e0f2e4; color: #24583d; padding: 10px 14px; border-radius: 9px; margin-bottom: 14px; }
+@media (max-width: 930px) {
+  .pc-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .pc-wrap { width: calc(100% - 40px); }
+}
+@media (max-width: 680px) {
+  .pc-wrap { width: calc(100% - 28px); }
+  .pc-main { padding-block: 14px 38px; }
+  .pc-nav .pc-wrap { min-height: 59px; }
+  .pc-nav img { width: 118px; }
+  .pc-nav .pc-button { font-size: .85rem; padding-inline: 10px; }
+  .pc .pc-hero { min-height: 139px; border-radius: 13px; padding: 19px; background-image: linear-gradient(95deg,#0a2d2aee,#13382dcc 50%,#19383155),url("./assets/solar-field-sm.webp"); }
+  .pc .pc-hero h1 { font-size: 2rem; }
+  .pc-hero p { font-size: .85rem; margin-bottom: 6px; }
+  .pc-list-head { margin-block: 21px 12px; align-items: stretch; flex-direction: column; gap: 10px; }
+  .pc .pc-search input { width: 100%; }
+  .pc-tools { gap: 10px; }
+  .pc-tabs, .pc-selects { width: 100%; }
+  .pc-tabs button { flex: auto; justify-content: center; gap: 4px; padding: 9px 5px; font-size: .85rem; min-height: 42px; }
+  .pc-selects select { flex: auto; min-width: 0; }
+  .pc-selects > svg { display: none; }
+  .pc-results { min-height: 40px; }
+  .pc-grid { display: block; background: white; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .pc-tile { min-height: 57px; padding: 12px 15px; flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; border: none; border-radius: 0; }
+  .pc-tile + .pc-tile { border-top: 1px solid var(--line); }
+  .pc .pc-tile h3 { font-size: 1rem; margin: 0; }
+  .pc-tile-top, .pc-tile-facts, .pc-model, .pc-tile-foot { display: none; }
+  .pc-mobile-chevron { display: block; flex-shrink: 0; }
+  .pc-detail-head { flex-direction: column; }
+  .pc-totals { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .pc-totals > div { padding: 12px; }
+  .pc-totals > div:last-child { grid-column: 1/-1; }
+  .pc-totals strong { font-size: 1.17rem; }
+  .pc-table, .pc-table tbody, .pc-table tr { display: block; width: 100%; min-width: 0; }
+  .pc-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .pc-table tr { padding: 12px; }
+  .pc-table tr + tr { border-top: 1px solid var(--line); }
+  .pc-table td { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0,1.2fr); gap: 10px; padding: 3px 0; overflow-wrap: anywhere; }
+  .pc-table tr + tr td { border: 0; }
+  .pc-cell-label { display: inline; color: var(--muted); font-size: .87rem; }
+  .pc-actions { flex-wrap: wrap; }
+  .pc-editor input, .pc-editor textarea, .pc-dialog input { font-size: 1rem; }
+  .pc-fieldset { padding: 13px; }
+}

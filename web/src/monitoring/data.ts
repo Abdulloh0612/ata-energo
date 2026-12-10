@@ -62,6 +62,8 @@ type Telemetry = {
     chargePower?: number | null;
     dischargePower?: number | null;
     batteryPower?: number | null;
+    purchasePower?: number | null;
+    wirePower?: number | null;
     batterySOC?: number | null;
     lastUpdateTime?: string | null;
   } | null;
@@ -114,6 +116,22 @@ export type Now = {
   summary: Telemetry["summary"];
 };
 
+type PowerBalance = Pick<Flow, "pv" | "load" | "battery" | "grid">;
+
+function deyeGridDirection(flow: PowerBalance, purchase: number | null, wire: number | null) {
+  const { pv, load, battery } = flow;
+  const duplicate = purchase !== null && wire !== null && Math.abs(purchase) === Math.abs(wire);
+  const reported = duplicate && !flow.grid ? Math.abs(purchase) : flow.grid;
+  if (pv === null || load === null || battery === null || reported === null) return null;
+  const balance = load + battery - pv;
+  const magnitude = Math.abs(reported);
+  // Некоторые станции Deye возвращают импорт в wirePower или дублируют его в обоих полях.
+  // Меняем направление, только если баланс подтверждает близкую по величине мощность.
+  if (magnitude < 100 || Math.abs(Math.abs(balance) - magnitude) > Math.max(75, magnitude * 0.2)) return null;
+  const grid = Math.sign(balance) * magnitude;
+  return grid !== flow.grid ? grid : null;
+}
+
 function telemetryNow(t: Telemetry, site: SiteInfo): Now {
   const flow = {
     pv: flowPower(t.flow, "pv"),
@@ -127,8 +145,13 @@ function telemetryNow(t: Telemetry, site: SiteInfo): Now {
   if (latest && (n(latest.chargePower) !== null || n(latest.dischargePower) !== null))
     flow.battery = Math.abs(latest.chargePower ?? 0) - Math.abs(latest.dischargePower ?? 0);
   else if (site.provider_code === "deye" && n(latest?.batteryPower) !== null) flow.battery = -latest!.batteryPower!;
+  const correctedGrid = site.provider_code === "deye"
+    ? deyeGridDirection(flow, n(latest?.purchasePower), n(latest?.wirePower))
+    : null;
+  const current = completeFlow({ ...flow, grid: correctedGrid ?? flow.grid });
+  if (correctedGrid !== null) current.estimated.push("grid");
   return {
-    flow: completeFlow(flow),
+    flow: current,
     updated: cloudDate(latest?.lastUpdateTime),
     capacity: n(t.station?.installedCapacity) ?? site.installed_capacity_kwp,
     warnings: t.warnings ?? [],
@@ -242,13 +265,11 @@ function powerPoint(p: HistoryPoint, provider: string): PowerPoint | null {
       battery = Math.abs(n(p.chargePower) ?? 0) - Math.abs(n(p.dischargePower) ?? 0);
     else if (battery !== null) battery = -battery;
   }
-  const f = completeFlow({
-    pv: n(p.generationPower),
-    load: n(p.consumptionPower),
-    grid,
-    battery,
-    soc: n(p.batterySOC),
-  });
+  const flow = { pv: n(p.generationPower), load: n(p.consumptionPower), grid, battery, soc: n(p.batterySOC) };
+  if (provider === "deye") {
+    flow.grid = deyeGridDirection(flow, n(p.purchasePower), n(p.wirePower)) ?? flow.grid;
+  }
+  const f = completeFlow(flow);
   return { t: at.getTime(), pv: kw(f.pv), load: kw(f.load), grid: kw(f.grid), battery: kw(f.battery), soc: f.soc };
 }
 

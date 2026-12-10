@@ -48,6 +48,7 @@ type ClientView struct {
 // Можно сразу создать аккаунт для входа (login_username, login_password)
 // и зарегистрировать модем (modem_serial, modem_name, has_generator).
 type ClientWrite struct {
+	SiteID        *int64  `json:"site_id"` // Свободный объект при создании клиента.
 	Name          *string `json:"name"`
 	Phone         *string `json:"phone"`
 	Address       *string `json:"address"`

@@ -23,6 +23,7 @@ type ClientRepository interface {
 	GetView(ctx context.Context, id int64) (*types.ClientView, error)
 	ListViews(ctx context.Context, search string) ([]types.ClientView, error)
 	Create(ctx context.Context, c *types.Client) error
+	CreateWithSite(ctx context.Context, c *types.Client, user *types.User, siteID int64) error
 	Update(ctx context.Context, c *types.Client) error
 	Delete(ctx context.Context, id int64, allowEquipment bool) error
 }

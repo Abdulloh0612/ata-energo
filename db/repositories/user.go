@@ -76,7 +76,11 @@ func (r *UserRepo) List(ctx context.Context, f types.UserFilter) ([]types.User, 
 }
 
 func (r *UserRepo) Create(ctx context.Context, u *types.User) error {
-	return r.pool.QueryRow(ctx, `INSERT INTO users
+	return insertUser(ctx, r.pool, u)
+}
+
+func insertUser(ctx context.Context, db rowQuerier, u *types.User) error {
+	return db.QueryRow(ctx, `INSERT INTO users
 		(username, password_hash, first_name, last_name, email, phone, position, role, is_active, is_superuser)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id, date_joined`,
 		u.Username, u.PasswordHash, u.FirstName, u.LastName, u.Email, u.Phone, u.Position, u.Role,

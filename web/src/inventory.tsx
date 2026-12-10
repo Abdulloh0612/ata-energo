@@ -83,6 +83,9 @@ type Client = {
 };
 type Site = {
   id: string;
+  catalog_id?: number | null;
+  can_assign?: boolean;
+  can_unassign?: boolean;
   name: string;
   client_id: number | null;
   client_name: string | null;
@@ -1171,8 +1174,35 @@ function SiteList() {
     </div>
   );
 }
-const canAssignSite = (s: Site) =>
-  !s.client_id && !s.archived && s.id.startsWith("s") && !s.modem_ids?.length;
+const canAssignSite = (s: Site) => s.can_assign === true;
+
+function changeSiteClient(siteID: string, change: { client_id: number } | { previous_client_id: number }) {
+  return api("/crm/sites/" + siteID + "/client", {
+    method: "PUT",
+    body: JSON.stringify(change),
+  });
+}
+
+function SiteChoice({ sites, value, onChange, empty }: {
+  sites: Site[];
+  value: string;
+  onChange: (id: string) => void;
+  empty: string;
+}) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{empty}</option>
+      {value && !sites.some((site) => site.id === value) && (
+        <option value={value} disabled>Выбранный объект недоступен</option>
+      )}
+      {sites.map((site) => (
+        <option key={site.id} value={site.id}>
+          {site.name} · {site.external_id.startsWith("manual:") ? site.address || "Объект" : siteProvider(site) + " · " + site.external_id}
+        </option>
+      ))}
+    </select>
+  );
+}
 function Assignment({ site, onClose }: { site: Site; onClose: () => void }) {
   const clients = useList<Client[]>("/clients");
   const [id, setId] = useState("");
@@ -1184,10 +1214,7 @@ function Assignment({ site, onClose }: { site: Site; onClose: () => void }) {
   function submit(e: FormEvent) {
     e.preventDefault();
     void action.save(() =>
-      api("/crm/sites/" + site.id + "/client", {
-        method: "PUT",
-        body: JSON.stringify({ client_id: Number(id) }),
-      }),
+      changeSiteClient(site.id, { client_id: Number(id) }),
     );
   }
   return (
@@ -1220,6 +1247,60 @@ function Assignment({ site, onClose }: { site: Site; onClose: () => void }) {
   );
 }
 
+function ClientSiteEditor({ clientId }: { clientId: number }) {
+  const sites = useList<Site[]>("/crm/sites");
+  const [selected, setSelected] = useState("");
+  const freeSites = (sites.data || []).filter(canAssignSite);
+  const linkedSites = (sites.data || []).filter((site) => site.client_id === clientId);
+  const cache = useQueryClient();
+  const action = useSave(() => setSelected(""), ["/crm/sites", "/crm/sites/live", "/clients", "/clients/" + clientId]);
+
+  function change(siteID: string, link: boolean) {
+    void action.save(async () => {
+      try {
+        await changeSiteClient(siteID, link ? { client_id: clientId } : { previous_client_id: clientId });
+      } finally {
+        void cache.invalidateQueries({ queryKey: ["/crm/sites/" + siteID] });
+        void sites.refetch();
+      }
+    });
+  }
+
+  return (
+    <section className="stack" aria-label="Привязка объектов">
+      <h3>Объекты клиента</h3>
+      <Wait query={sites} />
+      {sites.data && (
+        <>
+          {linkedSites.length === 0 && <p className="muted">У клиента пока нет объектов.</p>}
+          {linkedSites.map((site) => (
+            <div className="row" key={site.id}>
+              <span>{site.name}</span>
+              {site.can_unassign && (
+                <button type="button" className="btn" disabled={action.busy} onClick={() => change(site.id, false)}>
+                  Отвязать
+                </button>
+              )}
+            </div>
+          ))}
+          <label>
+            Свободный объект
+            <SiteChoice sites={freeSites} value={selected} onChange={setSelected}
+              empty={freeSites.length ? "Выберите объект" : "Свободных объектов нет"} />
+          </label>
+          <div>
+            <button type="button" className="btn" disabled={action.busy || !freeSites.some((site) => site.id === selected)}
+              onClick={() => change(selected, true)}>
+              Привязать объект
+            </button>
+          </div>
+        </>
+      )}
+      <ApiError err={action.error} />
+    </section>
+  );
+}
+
 function ClientWizard({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
   const { me, access } = useSession();
@@ -1239,6 +1320,11 @@ function ClientWizard({ onClose }: { onClose: () => void }) {
   const [newID, setNewID] = useState<number>();
   const [login, setLogin] = useState(false);
   const [modem, setModem] = useState(false);
+  const [siteID, setSiteID] = useState("");
+  const canLink = access.sections.sites && (access.data_grants?.sites?.edit ?? clientEditor(me.role));
+  const sites = useList<Site[]>("/crm/sites", !!canLink && step === 2);
+  const freeSites = (sites.data || []).filter(canAssignSite);
+  const selectedSite = freeSites.find((site) => site.id === siteID);
   const action = useSave(() => {}, [
     "/clients",
     "/devices",
@@ -1253,6 +1339,7 @@ function ClientWizard({ onClose }: { onClose: () => void }) {
       setStep(step + 1);
       return;
     }
+    if (siteID && !selectedSite?.catalog_id) return;
     await action.save(async () => {
       const created = await api<Client>("/clients", {
         method: "POST",
@@ -1265,12 +1352,16 @@ function ClientWizard({ onClose }: { onClose: () => void }) {
             login_username: data.login_username.trim(),
             login_password: data.login_password,
           }),
+          ...(selectedSite?.catalog_id && { site_id: selectedSite.catalog_id }),
           ...(canAddModem && modem && {
             modem_serial: data.modem_serial.trim(),
             modem_name: data.modem_name.trim(),
             has_generator: data.has_generator,
           }),
         }),
+      }).catch((err) => {
+        if (siteID) void sites.refetch();
+        throw err;
       });
       setNewID(created.id);
     });
@@ -1281,7 +1372,7 @@ function ClientWizard({ onClose }: { onClose: () => void }) {
       navigate("/clients/" + newID);
     }
   }, [newID, action.busy, navigate, onClose]);
-  const steps = ["Данные", "Логин", "Модем"];
+  const steps = ["Данные", "Логин", "Оборудование"];
   return (
     <Sheet title="Новый клиент" onClose={onClose}>
       <ol className="inv-steps">
@@ -1303,7 +1394,7 @@ function ClientWizard({ onClose }: { onClose: () => void }) {
         onSubmit={submit}
       >
         <h3>
-          {["Данные клиента", "Доступ в кабинет", "Регистрация модема"][step]}
+          {["Данные клиента", "Доступ в кабинет", "Оборудование"][step]}
         </h3>
         {step === 0 && (
           <>
@@ -1375,15 +1466,27 @@ function ClientWizard({ onClose }: { onClose: () => void }) {
         )}
         {step === 2 && (
           <>
-            <label className="inv-check">
+            {canLink && !modem && (
+              <>
+                <Wait query={sites} />
+                <label>
+                  Свободный инвертор или объект
+                  <SiteChoice sites={freeSites} value={siteID} onChange={setSiteID} empty="Без оборудования" />
+                </label>
+                {sites.data && freeSites.length === 0 && <small className="muted">Свободных объектов нет.</small>}
+              </>
+            )}
+            {canAddModem && <label className="inv-check">
               <input
                 type="checkbox"
                 checked={modem}
-                disabled={!canAddModem}
-                onChange={(e) => setModem(e.target.checked)}
+                onChange={(e) => {
+                  setModem(e.target.checked);
+                  if (e.target.checked) setSiteID("");
+                }}
               />
-              Зарегистрировать модем
-            </label>
+              Зарегистрировать новый модем
+            </label>}
             {modem && (
               <>
                 <label>
@@ -1425,7 +1528,7 @@ function ClientWizard({ onClose }: { onClose: () => void }) {
               Назад
             </button>
           )}
-          <button className="btn primary" disabled={action.busy}>
+          <button className="btn primary" disabled={action.busy || (step === 2 && !!siteID && !selectedSite?.catalog_id)}>
             {action.busy
               ? "Сохранение…"
               : step === 2
@@ -1681,7 +1784,13 @@ function ClientDetails({ id }: { id: string }) {
           {tab === "История" && <Notes items={history} />}
         </section>
       </div>
-      {change && <CatalogEditor section="clients" entry={c} remove={change === "delete"} close={() => setChange(undefined)} />}
+      {change && (
+        <CatalogEditor section="clients" entry={c} remove={change === "delete"} close={() => setChange(undefined)}>
+          {change === "edit" && access.sections.sites && (access.data_grants?.sites?.edit ?? clientEditor(me.role)) && (
+            <ClientSiteEditor clientId={c.id} />
+          )}
+        </CatalogEditor>
+      )}
       {addingDevice && <CatalogEditor section="devices" clientId={c.id} close={() => setAddingDevice(false)} />}
       {editLogin && (
         <LoginEditor client={c} onClose={() => setEditLogin(false)} />

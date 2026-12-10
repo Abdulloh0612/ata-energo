@@ -72,6 +72,9 @@ func (h *ClientHandler) Create(c *fiber.Ctx) error {
 	if err := parseBody(c, &w); err != nil {
 		return err
 	}
+	if w.SiteID != nil && !canChangeSiteClient(middleware.GetUser(c)) {
+		return fiber.ErrForbidden
+	}
 	if u := middleware.GetUser(c); u.IsCustomCRMRole() && (w.ModemSerial != nil || w.ModemName != nil || w.HasGenerator != nil) && !u.EffectiveDataGrants()["devices"].Create {
 		return fiber.ErrForbidden
 	}
@@ -101,6 +104,9 @@ func (h *ClientHandler) Update(c *fiber.Ctx) error {
 	var w types.ClientWrite
 	if err := parseBody(c, &w); err != nil {
 		return err
+	}
+	if w.SiteID != nil {
+		return fiber.NewError(400, "Используйте действие привязки объекта.")
 	}
 	if u := middleware.GetUser(c); u.IsCustomCRMRole() && (w.ModemSerial != nil || w.ModemName != nil || w.HasGenerator != nil) && !u.EffectiveDataGrants()["devices"].Edit {
 		return fiber.ErrForbidden

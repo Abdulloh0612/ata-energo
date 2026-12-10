@@ -109,10 +109,14 @@ func (r *ClientRepo) attachModems(ctx context.Context, list []types.ClientView) 
 }
 
 func (r *ClientRepo) Create(ctx context.Context, c *types.Client) error {
+	return insertClient(ctx, r.pool, c)
+}
+
+func insertClient(ctx context.Context, db rowQuerier, c *types.Client) error {
 	if c.Tariff == "" {
 		c.Tariff = types.TariffResidential
 	}
-	return r.pool.QueryRow(ctx, `INSERT INTO clients (user_id, name, phone, address, tariff) VALUES ($1,$2,$3,$4,$5)
+	return db.QueryRow(ctx, `INSERT INTO clients (user_id, name, phone, address, tariff) VALUES ($1,$2,$3,$4,$5)
 		RETURNING id, created_at`, c.UserID, c.Name, c.Phone, c.Address, c.Tariff).Scan(&c.ID, &c.CreatedAt)
 }
 

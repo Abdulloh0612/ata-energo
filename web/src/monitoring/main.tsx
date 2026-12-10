@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleAlert,
+  Download,
   LogOut,
   MessageCircle,
   Moon,
@@ -16,7 +17,7 @@ import {
 import "@fontsource-variable/inter";
 import { ago, api, ApiError, cache, dateInZone, kwh, login, logout, num, useApi, useAuth, useStream, type EnergyReport, type Me } from "./api";
 import { cloudPath, isCloud, sitePath, sitesPath, useDayPower, useEnergy, useNow, useTotals, type SiteInfo, type Viewer } from "./data";
-import { EnergyChart, PowerChart } from "./charts";
+import { EnergyChart, hasEnergyBars, PowerChart } from "./charts";
 import { FlowDiagram } from "./flow";
 import { ChatPanel, useChat } from "./chat";
 import "./monitoring.css";
@@ -191,6 +192,16 @@ function shiftDate(date: string, days: number) {
   return d.toISOString().slice(0, 10);
 }
 
+function exportHistory(name: string, header: string[], rows: (number | string | null)[][]) {
+  const csv = [header, ...rows].map((row) => row.join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name + ".csv";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function PowerSection({ v, site }: { v: Viewer; site: SiteInfo }) {
   const today = dateInZone(new Date(), site.timezone);
   const [date, setDate] = useState(today);
@@ -202,21 +213,31 @@ function PowerSection({ v, site }: { v: Viewer; site: SiteInfo }) {
         ? "Вчера"
         : new Date(date + "T12:00:00").toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" });
   const e = q.data?.energy;
+  const points = q.data?.points ?? [];
+  function download() {
+    exportHistory("power-" + date, ["Время UTC", "Солнце (кВт)", "Потребление (кВт)", "Сеть (кВт)", "Батарея (кВт)", "Заряд (%)"],
+      points.map((p) => [new Date(p.t).toISOString(), p.pv, p.load, p.grid, p.battery, p.soc]));
+  }
   return (
-    <section className="card">
+    <section className="card history-card">
       <div className="card-head">
-        <h2>Мощность за день</h2>
-        <div className="pager">
-          <button className="icon-btn" onClick={() => setDate(shiftDate(date, -1))} aria-label="Предыдущий день">
-            <ChevronLeft size={18} />
+        <h2>Профиль мощности</h2>
+        <div className="history-controls">
+          <button type="button" className="btn history-export" aria-label="Скачать профиль мощности в CSV" disabled={!points.length} onClick={download}>
+            <Download size={15} /> CSV
           </button>
-          <label className="pager-label">
-            {label}
-            <input type="date" value={date} max={today} onChange={(ev) => ev.target.value && setDate(ev.target.value)} aria-label="Выбрать дату" />
-          </label>
-          <button className="icon-btn" disabled={date >= today} onClick={() => setDate(shiftDate(date, 1))} aria-label="Следующий день">
-            <ChevronRight size={18} />
-          </button>
+          <div className="pager">
+            <button className="icon-btn" onClick={() => setDate(shiftDate(date, -1))} aria-label="Предыдущий день">
+              <ChevronLeft size={18} />
+            </button>
+            <label className="pager-label">
+              {label}
+              <input type="date" value={date} max={today} onChange={(ev) => ev.target.value && setDate(ev.target.value)} aria-label="Выбрать дату" />
+            </label>
+            <button className="icon-btn" disabled={date >= today} onClick={() => setDate(shiftDate(date, 1))} aria-label="Следующий день">
+              <ChevronRight size={18} />
+            </button>
+          </div>
         </div>
       </div>
       {q.isPending ? (
@@ -293,22 +314,33 @@ function EnergySection({ v, site }: { v: Viewer; site: SiteInfo }) {
         : "Все годы";
   const t = q.data?.total;
   const archive = ["wattseek", "isolar"].includes(site.provider_code);
+  function download() {
+    const bars = q.data?.bars ?? [];
+    exportHistory("energy-" + (date || mode), ["Период", "Выработка (кВт·ч)", "Потребление (кВт·ч)", "Из сети (кВт·ч)",
+      "В сеть (кВт·ч)", "Заряд батареи (кВт·ч)", "Разряд батареи (кВт·ч)"],
+      bars.map((b) => [b.label, b.production, b.consumption, b.purchased, b.feed_in, b.charge, b.discharge]));
+  }
   return (
-    <section className="card">
+    <section className="card history-card">
       <div className="card-head">
-        <h2>Энергия</h2>
-        <div className="segmented" role="tablist" aria-label="Период">
-          {(
-            [
-              ["month", "Месяц"],
-              ["year", "Год"],
-              ["total", "Всё время"],
-            ] as [Mode, string][]
-          ).map(([m, l]) => (
-            <button key={m} role="tab" aria-selected={mode === m} onClick={() => setMode(m)}>
-              {l}
-            </button>
-          ))}
+        <h2>История генерации и потребления</h2>
+        <div className="history-controls">
+          <button type="button" className="btn history-export" aria-label="Скачать историю энергии в CSV" disabled={!q.data || !hasEnergyBars(q.data)} onClick={download}>
+            <Download size={15} /> CSV
+          </button>
+          <div className="segmented" role="tablist" aria-label="Период">
+            {(
+              [
+                ["month", "Месяц"],
+                ["year", "Год"],
+                ["total", "Всё время"],
+              ] as [Mode, string][]
+            ).map(([m, l]) => (
+              <button key={m} role="tab" aria-selected={mode === m} onClick={() => setMode(m)}>
+                {l}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
       {mode !== "total" && (
@@ -351,7 +383,7 @@ function EnergySection({ v, site }: { v: Viewer; site: SiteInfo }) {
               </span>
             )}
           </div>
-          {q.data.bars.some((b) => typeof b.production === "number" || typeof b.consumption === "number") ? (
+          {hasEnergyBars(q.data) ? (
             <EnergyChart report={q.data} />
           ) : (
             <div className="empty">
@@ -370,6 +402,8 @@ function EnergySection({ v, site }: { v: Viewer; site: SiteInfo }) {
                   <th>Потреблено</th>
                   <th>Из сети</th>
                   <th>В сеть</th>
+                  <th>Заряд батареи</th>
+                  <th>Разряд батареи</th>
                 </tr>
               </thead>
               <tbody>
@@ -380,6 +414,8 @@ function EnergySection({ v, site }: { v: Viewer; site: SiteInfo }) {
                     <td>{num(b.consumption)}</td>
                     <td>{num(b.purchased)}</td>
                     <td>{num(b.feed_in)}</td>
+                    <td>{num(b.charge)}</td>
+                    <td>{num(b.discharge)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -532,8 +568,10 @@ function SiteView({ v, id, openChat, canWrite }: { v: Viewer; id: string; openCh
   return (
     <>
       <Summary v={v} site={site} />
-      <PowerSection v={v} site={site} />
-      <EnergySection v={v} site={site} />
+      <div className="history-grid" key={site.id}>
+        <PowerSection v={v} site={site} />
+        <EnergySection v={v} site={site} />
+      </div>
       <Events v={v} site={site} />
       <Help openChat={openChat} canWrite={canWrite} />
     </>

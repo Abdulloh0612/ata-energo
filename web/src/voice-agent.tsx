@@ -25,10 +25,17 @@ type Card = Proposal & { state: "new" | "sending" | "done" | "failed" | "skipped
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const Recognition: any = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
 
-export function VoiceAgent() {
+type VoiceAgentProps = {
+  open?: boolean;
+  onClose?: () => void;
+  onChat?: () => void;
+};
+
+export function VoiceAgent({ open: controlledOpen, onClose, onChat }: VoiceAgentProps) {
   const { me } = useSession();
   const admin = me.role === "admin";
-  const [open, setOpen] = useState(false);
+  const [localOpen, setOpen] = useState(false);
+  const open = controlledOpen ?? localOpen;
   const [turns, setTurns] = useState<Turn[]>([]);
   const [cards, setCards] = useState<Card[]>([]);
   const [text, setText] = useState("");
@@ -167,6 +174,7 @@ export function VoiceAgent() {
   const pending = cards.some((c) => c.state === "new");
   const sending = cards.some((c) => c.state === "sending");
 
+  if (!open && controlledOpen !== undefined) return null;
   if (!open)
     return (
       <button className="va-fab" onClick={() => setOpen(true)} aria-label="Голосовой ассистент">
@@ -182,7 +190,8 @@ export function VoiceAgent() {
         <button className="va-icon" onClick={() => setSpeak((s) => !s)} aria-label={speak ? "Не читать ответы вслух" : "Читать ответы вслух"}>
           {speak ? <Volume2 size={16} /> : <VolumeX size={16} />}
         </button>
-        <button className="va-icon" onClick={() => { rec.current?.stop(); setOpen(false); }} aria-label="Закрыть"><X size={16} /></button>
+        {onChat && <button className="btn" onClick={() => { rec.current?.stop(); onChat(); }}>Чат CRM</button>}
+        <button className="va-icon" onClick={() => { rec.current?.stop(); onClose ? onClose() : setOpen(false); }} aria-label="Закрыть"><X size={16} /></button>
       </header>
       <div className="va-log" ref={log}>
         {!turns.length && (

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import {
   Area,
   Bar,
@@ -12,18 +12,42 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { DayPower, EnergyReport, PowerPoint } from "./api";
+import type { DayPower, Energy, EnergyReport, PowerPoint } from "./api";
 import { kwh, num } from "./api";
 
 // Цвета серий — роли из cabinet.css (проверены на различимость, в т. ч. при дальтонизме,
 // для светлой и тёмной темы). Цвет закреплён за сущностью и не меняется при скрытии серий.
-export const SERIES = {
+const POWER_SERIES = {
   pv: { label: "Солнце", color: "var(--c-pv)" },
   load: { label: "Потребление", color: "var(--c-load)" },
   battery: { label: "Батарея", color: "var(--c-battery)" },
   grid: { label: "Сеть", color: "var(--c-grid)" },
+  soc: { label: "Заряд батареи", color: "var(--c-soc)" },
 } as const;
-type SeriesKey = keyof typeof SERIES;
+const ENERGY_SERIES = {
+  production: { label: "Выработка", color: "var(--c-pv)", direction: 1 },
+  discharge: {
+    label: "Разряд батареи",
+    color: "var(--c-battery)",
+    direction: 1,
+  },
+  purchased: { label: "Из сети", color: "var(--c-grid)", direction: 1 },
+  consumption: { label: "Потребление", color: "var(--c-load)", direction: -1 },
+  charge: { label: "Заряд батареи", color: "var(--c-soc)", direction: -1 },
+  feed_in: { label: "В сеть", color: "var(--c-feed-in)", direction: -1 },
+} satisfies Record<
+  keyof Energy,
+  { label: string; color: string; direction: number }
+>;
+
+type PowerKey = keyof typeof POWER_SERIES;
+type EnergyKey = keyof typeof ENERGY_SERIES;
+const powerKeys = Object.keys(POWER_SERIES) as PowerKey[];
+const energyKeys = Object.keys(ENERGY_SERIES) as EnergyKey[];
+
+export function hasEnergyBars(report: EnergyReport) {
+  return report.bars.some((bar) => energyKeys.some((key) => bar[key] !== null));
+}
 
 const axisTick = { fill: "var(--text-muted)", fontSize: 12 };
 
@@ -47,125 +71,187 @@ export function zoneDayStart(date: string, zone: string) {
   return guess - zoneOffset(guess, zone);
 }
 
-type Row = Partial<Record<SeriesKey | "soc", number | null>> & { t: number };
+type Row = Partial<PowerPoint> & {
+  t: number;
+  bridge?: Partial<Record<PowerKey, number>>;
+  estimated?: boolean;
+};
 
-/** Разрыв больше 45 минут показываем честно (линия прерывается), мелкие пропуски соединяем. */
-function withBreaks(points: PowerPoint[]): Row[] {
-  const out: Row[] = [];
-  for (let i = 0; i < points.length; i++) {
-    const p = points[i];
-    if (i > 0 && p.t - points[i - 1].t > 45 * 60000)
-      out.push({ t: points[i - 1].t + 60000 });
-    out.push({ ...p });
+// Эти точки нужны только для отрисовки переходов через пропуски.
+function chartRows(points: PowerPoint[]) {
+  const rows: Row[] = [];
+  for (const point of points) {
+    const previous = rows.at(-1);
+    const elapsed = previous ? point.t - previous.t : 0;
+    const row: Row = { ...point };
+    if (previous && elapsed > 45 * 60_000) {
+      const between = [0.25, 0.5, 0.75].map((fraction) => ({
+        t: Math.round(previous.t + elapsed * fraction),
+        estimated: true,
+        bridge: {} as Partial<Record<PowerKey, number>>,
+      }));
+      for (const key of powerKeys) {
+        const from = previous[key];
+        const to = point[key];
+        if (typeof from !== "number" || typeof to !== "number") continue;
+        (previous.bridge ??= {})[key] = from;
+        (row.bridge ??= {})[key] = to;
+        for (const sample of between) {
+          const fraction = (sample.t - previous.t) / elapsed;
+          const eased = fraction * fraction * (3 - 2 * fraction);
+          sample.bridge[key] = from + (to - from) * eased;
+        }
+      }
+      rows.push(...between);
+    }
+    rows.push(row);
   }
-  return out;
+  return rows;
 }
 
-function Legend({
+function SeriesLegend<K extends string>({
   keys,
+  series,
   hidden,
   toggle,
 }: {
-  keys: SeriesKey[];
-  hidden: Set<SeriesKey>;
-  toggle: (k: SeriesKey) => void;
+  keys: K[];
+  series: Record<K, { label: string; color: string }>;
+  hidden: Set<K>;
+  toggle: (key: K) => void;
 }) {
   return (
     <div className="legend" role="group" aria-label="Показать на графике">
-      {keys.map((k) => (
+      {keys.map((key) => (
         <button
-          key={k}
+          key={key}
           type="button"
-          aria-pressed={!hidden.has(k)}
-          onClick={() => toggle(k)}
+          aria-pressed={!hidden.has(key)}
+          onClick={() => toggle(key)}
         >
-          <i style={{ background: SERIES[k].color }} />
-          {SERIES[k].label}
+          <i style={{ background: series[key].color }} />
+          {series[key].label}
         </button>
       ))}
     </div>
   );
 }
 
+function useHiddenSeries<K>() {
+  const [hidden, setHidden] = useState<Set<K>>(new Set());
+  function toggle(key: K) {
+    setHidden((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+  return { hidden, toggle };
+}
+
 function PowerTooltip({
   active,
   payload,
   zone,
+  visible,
 }: {
   active?: boolean;
   payload?: { payload: Row }[];
   zone: string;
+  visible: PowerKey[];
 }) {
   const row = payload?.[0]?.payload;
-  if (!active || !row || row.pv === undefined) return null;
-  const line = (k: SeriesKey, hint?: (v: number) => string) => {
-    const v = row[k];
-    if (typeof v !== "number") return null;
-    return (
-      <div className="tip-row" key={k}>
-        <i style={{ background: SERIES[k].color }} />
-        <span>
-          {SERIES[k].label}
-          {hint && Math.abs(v) >= 0.01 ? " · " + hint(v) : ""}
-        </span>
-        <b>{num(Math.abs(v), 2)} кВт</b>
-      </div>
-    );
-  };
+  if (!active || !row) return null;
+  const values = row.estimated ? row.bridge : row;
   return (
     <div className="tip">
       <div className="tip-title">{hhmm(row.t, zone)}</div>
-      {line("pv")}
-      {line("load")}
-      {line("battery", (v) => (v > 0 ? "заряд" : "разряд"))}
-      {line("grid", (v) => (v > 0 ? "покупка" : "продажа"))}
-      {typeof row.soc === "number" && (
-        <div className="tip-row">
-          <i className="tip-soc" />
-          <span>Заряд батареи</span>
-          <b>{Math.round(row.soc)}%</b>
-        </div>
+      {row.estimated && (
+        <div className="tip-estimate">Оценка между замерами</div>
       )}
+      {visible.map((key) => {
+        const value = values?.[key];
+        if (typeof value !== "number") return null;
+        const hint =
+          Math.abs(value) < 0.01
+            ? ""
+            : key === "battery"
+              ? value > 0
+                ? " · заряд"
+                : " · разряд"
+              : key === "grid"
+                ? value > 0
+                  ? " · покупка"
+                  : " · продажа"
+                : "";
+        return (
+          <div className="tip-row" key={key}>
+            <i style={{ background: POWER_SERIES[key].color }} />
+            <span>
+              {POWER_SERIES[key].label}
+              {hint}
+            </span>
+            <b>
+              {key === "soc"
+                ? `${Math.round(value)}%`
+                : `${num(Math.abs(value), 2)} кВт`}
+            </b>
+          </div>
+        );
+      })}
     </div>
   );
 }
 
 export function PowerChart({ data, zone }: { data: DayPower; zone: string }) {
-  const [hidden, setHidden] = useState<Set<SeriesKey>>(new Set());
-  const rows = useMemo(() => withBreaks(data.points), [data.points]);
-  const keys = (Object.keys(SERIES) as SeriesKey[]).filter((k) =>
-    data.points.some((p) => typeof p[k] === "number"),
+  const { hidden, toggle } = useHiddenSeries<PowerKey>();
+  const fillID = useId();
+  const rows = useMemo(() => chartRows(data.points), [data.points]);
+  const keys = powerKeys.filter((key) =>
+    data.points.some((point) => typeof point[key] === "number"),
   );
-  const hasSoc = data.points.some((p) => typeof p.soc === "number");
+  const visible = keys.filter((key) => !hidden.has(key));
+  const showSoc = visible.includes("soc");
+  const showPower = visible.some((key) => key !== "soc");
+  const bridges = visible.filter((key) =>
+    rows.some((row) => row.estimated && row.bridge?.[key] !== undefined),
+  );
   const [ticks, domain] = useMemo(() => {
     const start = zoneDayStart(data.date, zone);
     const out: number[] = [];
     for (let h = 0; h <= 24; h += 3) out.push(start + h * 3600000);
     return [out, [start, start + 86400000]] as [number[], [number, number]];
   }, [data.date, zone]);
-  const toggle = (k: SeriesKey) =>
-    setHidden((h) => {
-      const next = new Set(h);
-      if (next.has(k)) next.delete(k);
-      else next.add(k);
-      return next;
-    });
   return (
     <>
-      <Legend keys={keys} hidden={hidden} toggle={toggle} />
-      <div className="chart" style={{ height: 280 }}>
+      <SeriesLegend
+        keys={keys}
+        series={POWER_SERIES}
+        hidden={hidden}
+        toggle={toggle}
+      />
+      <div className="chart history-plot">
         <ResponsiveContainer>
           <ComposedChart
             data={rows}
-            margin={{ top: 8, right: 8, bottom: 0, left: -8 }}
+            margin={{ top: 18, right: 5, bottom: 0, left: -4 }}
           >
             <defs>
-              <linearGradient id="pvFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor="var(--c-pv)" stopOpacity={0.35} />
-                <stop offset="1" stopColor="var(--c-pv)" stopOpacity={0.02} />
+              <linearGradient id={fillID} x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stopColor="var(--c-pv)" stopOpacity={0.24} />
+                <stop
+                  offset="100%"
+                  stopColor="var(--c-pv)"
+                  stopOpacity={0.02}
+                />
               </linearGradient>
             </defs>
-            <CartesianGrid vertical={false} stroke="var(--grid)" />
+            <CartesianGrid
+              vertical={false}
+              stroke="var(--grid)"
+              yAxisId="power"
+            />
             <XAxis
               dataKey="t"
               type="number"
@@ -174,100 +260,104 @@ export function PowerChart({ data, zone }: { data: DayPower; zone: string }) {
               ticks={ticks}
               tickFormatter={(t) => (t >= domain[1] ? "24:00" : hhmm(t, zone))}
               tick={axisTick}
+              tickMargin={8}
+              minTickGap={13}
               axisLine={false}
               tickLine={false}
             />
             <YAxis
+              yAxisId="power"
+              hide={!showPower}
               tick={axisTick}
               axisLine={false}
               tickLine={false}
-              width={48}
+              width={44}
               tickFormatter={(v) => num(v)}
-              unit=""
+              label={{ value: "кВт", position: "top", ...axisTick }}
             />
-            <ReferenceLine y={0} stroke="var(--border-strong)" />
+            {showSoc && (
+              <YAxis
+                yAxisId="soc"
+                orientation="right"
+                domain={[0, 100]}
+                ticks={[0, 25, 50, 75, 100]}
+                tick={axisTick}
+                axisLine={false}
+                tickLine={false}
+                width={36}
+                label={{
+                  value: "%",
+                  position: "top",
+                  fill: "var(--c-soc)",
+                  fontSize: 12,
+                }}
+              />
+            )}
+            {showPower && (
+              <ReferenceLine
+                yAxisId="power"
+                y={0}
+                stroke="var(--border-strong)"
+              />
+            )}
             <Tooltip
-              content={<PowerTooltip zone={zone} />}
+              content={<PowerTooltip zone={zone} visible={visible} />}
               cursor={{ stroke: "var(--text-muted)", strokeDasharray: "3 3" }}
             />
-            {!hidden.has("pv") && keys.includes("pv") && (
+            {visible.includes("pv") && (
               <Area
+                yAxisId="power"
                 dataKey="pv"
                 type="monotone"
                 stroke="var(--c-pv)"
                 strokeWidth={2}
-                fill="url(#pvFill)"
+                fill={`url(#${fillID})`}
                 isAnimationActive={false}
-                activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--surface)" }}
               />
             )}
-            {(["load", "battery", "grid"] as SeriesKey[])
-              .filter((k) => keys.includes(k) && !hidden.has(k))
-              .map((k) => (
+            {visible
+              .filter((key) => key !== "pv")
+              .map((key) => (
                 <Line
-                  key={k}
-                  dataKey={k}
+                  key={key}
+                  yAxisId={key === "soc" ? "soc" : "power"}
+                  dataKey={key}
                   type="monotone"
-                  stroke={SERIES[k].color}
+                  stroke={POWER_SERIES[key].color}
                   strokeWidth={2}
                   dot={false}
                   isAnimationActive={false}
                   activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--surface)" }}
                 />
               ))}
+            {bridges.map((key) => (
+              <Line
+                key={key + "-bridge"}
+                yAxisId={key === "soc" ? "soc" : "power"}
+                dataKey={`bridge.${key}`}
+                type="monotone"
+                stroke={POWER_SERIES[key].color}
+                strokeWidth={2}
+                strokeDasharray="4 4"
+                strokeOpacity={0.75}
+                dot={false}
+                activeDot={false}
+                isAnimationActive={false}
+              />
+            ))}
           </ComposedChart>
         </ResponsiveContainer>
       </div>
-      <p className="chart-note">
-        кВт. Батарея выше нуля — заряжается, ниже — отдаёт энергию. Сеть выше
-        нуля — покупка, ниже — продажа в сеть.
-      </p>
-      {hasSoc && (
-        <>
-          <h3 className="subhead">Заряд батареи, %</h3>
-          <div className="chart" style={{ height: 120 }}>
-            <ResponsiveContainer>
-              <ComposedChart
-                data={rows}
-                margin={{ top: 4, right: 8, bottom: 0, left: -8 }}
-              >
-                <CartesianGrid vertical={false} stroke="var(--grid)" />
-                <XAxis
-                  dataKey="t"
-                  type="number"
-                  scale="time"
-                  domain={domain}
-                  ticks={ticks}
-                  tickFormatter={(t) => (t >= domain[1] ? "24:00" : hhmm(t, zone))}
-                  tick={axisTick}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <YAxis
-                  domain={[0, 100]}
-                  ticks={[0, 50, 100]}
-                  tick={axisTick}
-                  axisLine={false}
-                  tickLine={false}
-                  width={48}
-                />
-                <Tooltip
-                  content={<PowerTooltip zone={zone} />}
-                  cursor={{ stroke: "var(--text-muted)", strokeDasharray: "3 3" }}
-                />
-                <Line
-                  dataKey="soc"
-                  type="monotone"
-                  stroke="var(--c-battery)"
-                  strokeWidth={2}
-                  dot={false}
-                  isAnimationActive={false}
-                />
-              </ComposedChart>
-            </ResponsiveContainer>
-          </div>
-        </>
-      )}
+      <div className="chart-caption">
+        <p className="chart-note">
+          Батарея и сеть выше нуля при заряде и покупке из сети.
+        </p>
+        {bridges.length > 0 && (
+          <span className="chart-estimate">
+            <i /> Оценка между замерами
+          </span>
+        )}
+      </div>
     </>
   );
 }
@@ -296,120 +386,112 @@ function EnergyTooltip({
   active,
   payload,
   mode,
+  visible,
 }: {
   active?: boolean;
   payload?: { payload: EnergyReport["bars"][number] }[];
   mode: EnergyReport["mode"];
+  visible: EnergyKey[];
 }) {
-  const b = payload?.[0]?.payload;
-  if (!active || !b) return null;
+  const bar = payload?.[0]?.payload;
+  if (!active || !bar) return null;
   const title =
     mode === "month"
-      ? new Date(b.label + "T12:00:00").toLocaleDateString("ru-RU", {
+      ? new Date(bar.label + "T12:00:00").toLocaleDateString("ru-RU", {
           day: "numeric",
           month: "long",
         })
       : mode === "year"
-        ? new Date(b.label + "-15T12:00:00").toLocaleDateString("ru-RU", {
+        ? new Date(bar.label + "-15T12:00:00").toLocaleDateString("ru-RU", {
             month: "long",
             year: "numeric",
           })
-        : b.label + " год";
-  const rows: [string, number | null, string?][] = [
-    ["Выработано", b.production, "var(--c-pv)"],
-    ["Потреблено", b.consumption, "var(--c-load)"],
-    ["Куплено из сети", b.purchased],
-    ["Отдано в сеть", b.feed_in],
-    ["Заряд батареи", b.charge],
-    ["Разряд батареи", b.discharge],
-  ];
+        : bar.label + " год";
+  const keys = visible.filter((key) => typeof bar[key] === "number");
   return (
     <div className="tip">
       <div className="tip-title">{title}</div>
-      {rows
-        .filter(([, v]) => typeof v === "number")
-        .map(([name, v, color]) => (
-          <div className="tip-row" key={name}>
-            <i style={{ background: color ?? "transparent" }} />
-            <span>{name}</span>
-            <b>{kwh(v)}</b>
-          </div>
-        ))}
-      {rows.every(([, v]) => typeof v !== "number") && (
-        <div className="tip-row">Нет данных</div>
-      )}
+      {keys.map((key) => (
+        <div className="tip-row" key={key}>
+          <i style={{ background: ENERGY_SERIES[key].color }} />
+          <span>{ENERGY_SERIES[key].label}</span>
+          <b>{kwh(bar[key])}</b>
+        </div>
+      ))}
+      {!keys.length && <div className="tip-row">Нет данных</div>}
     </div>
   );
 }
 
 export function EnergyChart({ report }: { report: EnergyReport }) {
-  const [hidden, setHidden] = useState<Set<SeriesKey>>(new Set());
-  const keys = (["pv", "load"] as SeriesKey[]).filter((k) =>
-    report.bars.some(
-      (b) => typeof (k === "pv" ? b.production : b.consumption) === "number",
-    ),
+  const { hidden, toggle } = useHiddenSeries<EnergyKey>();
+  const keys = energyKeys.filter((key) =>
+    report.bars.some((bar) => typeof bar[key] === "number"),
   );
-  const toggle = (k: SeriesKey) =>
-    setHidden((h) => {
-      const next = new Set(h);
-      if (next.has(k)) next.delete(k);
-      else next.add(k);
-      return next;
-    });
+  const visible = keys.filter((key) => !hidden.has(key));
   return (
     <>
-      <Legend keys={keys} hidden={hidden} toggle={toggle} />
-      <div className="chart" style={{ height: 260 }}>
+      <SeriesLegend
+        keys={keys}
+        series={ENERGY_SERIES}
+        hidden={hidden}
+        toggle={toggle}
+      />
+      <div className="chart history-plot">
         <ResponsiveContainer>
           <BarChart
             data={report.bars}
-            margin={{ top: 8, right: 8, bottom: 0, left: -8 }}
-            barGap={2}
-            barCategoryGap={report.mode === "month" ? "18%" : "28%"}
+            margin={{ top: 18, right: 5, bottom: 0, left: -4 }}
+            stackOffset="sign"
+            barCategoryGap={report.mode === "month" ? "24%" : "36%"}
           >
             <CartesianGrid vertical={false} stroke="var(--grid)" />
             <XAxis
               dataKey="label"
-              tickFormatter={(l) => barLabel(l, report.mode)}
+              tickFormatter={(label) => barLabel(label, report.mode)}
               tick={axisTick}
               axisLine={false}
               tickLine={false}
-              interval={report.mode === "month" ? "preserveStartEnd" : 0}
-              minTickGap={4}
+              tickMargin={8}
+              interval="preserveStartEnd"
+              minTickGap={8}
             />
             <YAxis
               tick={axisTick}
               axisLine={false}
               tickLine={false}
-              width={48}
+              width={50}
               tickFormatter={(v) => num(v, 0)}
+              label={{ value: "кВт·ч", position: "top", ...axisTick }}
             />
+            <ReferenceLine y={0} stroke="var(--border-strong)" />
             <Tooltip
-              content={<EnergyTooltip mode={report.mode} />}
+              content={<EnergyTooltip mode={report.mode} visible={visible} />}
               cursor={{ fill: "var(--hover)" }}
             />
-            {keys.includes("pv") && !hidden.has("pv") && (
+            {visible.map((key) => (
               <Bar
-                dataKey="production"
-                fill="var(--c-pv)"
-                radius={[4, 4, 0, 0]}
+                key={key}
+                name={ENERGY_SERIES[key].label}
+                stackId="energy"
+                dataKey={(bar: EnergyReport["bars"][number]) => {
+                  const value = bar[key];
+                  return typeof value === "number"
+                    ? Math.abs(value) * ENERGY_SERIES[key].direction
+                    : null;
+                }}
+                fill={ENERGY_SERIES[key].color}
                 isAnimationActive={false}
                 maxBarSize={36}
               />
-            )}
-            {keys.includes("load") && !hidden.has("load") && (
-              <Bar
-                dataKey="consumption"
-                fill="var(--c-load)"
-                radius={[4, 4, 0, 0]}
-                isAnimationActive={false}
-                maxBarSize={36}
-              />
-            )}
+            ))}
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <p className="chart-note">кВт·ч. Коснитесь столбца или наведите на него, чтобы увидеть подробности.</p>
+      <p className="chart-note">
+        Выше нуля — выработка, разряд и покупка. Ниже — потребление, заряд и
+        отдача в сеть.
+      </p>
     </>
   );
 }

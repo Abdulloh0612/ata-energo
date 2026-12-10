@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { api, cache, toast, useList } from "./core";
@@ -25,12 +26,13 @@ const deviceTypes = [
   ["generator", "Генератор"], ["grid", "Сеть"], ["load", "Нагрузка"],
 ];
 
-export function CatalogEditor({ section, entry, clientId, remove = false, close }: {
+export function CatalogEditor({ section, entry, clientId, remove = false, close, children }: {
   section: Section;
   entry?: Entry;
   clientId?: number;
   remove?: boolean;
   close: () => void;
+  children?: ReactNode;
 }) {
   const navigate = useNavigate();
   const base = section === "sites" ? "/crm/sites" : "/" + section;
@@ -100,6 +102,7 @@ export function CatalogEditor({ section, entry, clientId, remove = false, close 
           </button>
         </div>
       </form>
+      {children}
     </Modal>
   );
 }

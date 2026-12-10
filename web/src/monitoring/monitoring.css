@@ -21,6 +21,8 @@
   --c-load: #257de0;
   --c-battery: #00b894;
   --c-grid: #6a4ce2;
+  --c-soc: #3162a3;
+  --c-feed-in: #be5144;
   --shadow: 0 1px 2px rgba(31, 26, 18, 0.06), 0 8px 24px rgba(31, 26, 18, 0.06);
   --radius: 18px;
   font-family: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -49,6 +51,8 @@
   --c-load: #338ced;
   --c-battery: #00a888;
   --c-grid: #9887ef;
+  --c-soc: #86b2ff;
+  --c-feed-in: #fb8b76;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.25);
 }
 * {
@@ -578,6 +582,59 @@ textarea {
 }
 
 /* ── графики ── */
+.history-grid {
+  display: grid;
+  gap: 16px;
+}
+.history-card .card-head {
+  align-items: baseline;
+}
+.history-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.history-export {
+  min-height: 34px;
+  padding: 5px 10px;
+  font-size: 0.82rem;
+  color: var(--text);
+}
+.history-plot {
+  height: clamp(260px, 29vw, 340px);
+  margin-top: 10px;
+}
+.chart-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px 16px;
+}
+.chart-estimate, .tip-estimate {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+.chart-estimate {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.chart-estimate i {
+  width: 18px;
+  border-top: 2px dashed currentColor;
+}
+.history-card .table-view {
+  overflow-x: auto;
+}
+@media (min-width: 1180px) {
+  .page:has(.history-grid > .card + .card) {
+    max-width: 1540px;
+  }
+  .history-grid:has(> .card + .card) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .chart {
   width: 100%;
   min-width: 0;
@@ -633,9 +690,6 @@ textarea {
 }
 .tip-row b {
   font-variant-numeric: tabular-nums;
-}
-.tip-soc {
-  border: 2px solid var(--c-battery);
 }
 .pager {
   display: flex;

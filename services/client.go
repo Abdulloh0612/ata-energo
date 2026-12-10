@@ -103,16 +103,10 @@ func (s *ClientService) saveLogin(ctx context.Context, c *types.Client, username
 		if username == "" {
 			return nil
 		}
-		hash, err := HashPassword(password)
+		u, err := newClientUser(c, username, password)
 		if err != nil {
 			return err
 		}
-		first := c.Name
-		if r := []rune(first); len(r) > 150 {
-			first = string(r[:150])
-		}
-		u := &types.User{Username: username, PasswordHash: hash, Role: types.RoleUser, FirstName: first,
-			Phone: c.Phone, IsActive: true}
 		if err := s.users.Create(ctx, u); err != nil {
 			return err
 		}
@@ -134,6 +128,22 @@ func (s *ClientService) saveLogin(ctx context.Context, c *types.Client, username
 		u.PasswordHash = hash
 	}
 	return s.users.Update(ctx, u)
+}
+
+func newClientUser(c *types.Client, username, password string) (*types.User, error) {
+	if username == "" {
+		return nil, nil
+	}
+	hash, err := HashPassword(password)
+	if err != nil {
+		return nil, err
+	}
+	first := c.Name
+	if r := []rune(first); len(r) > 150 {
+		first = string(r[:150])
+	}
+	return &types.User{Username: username, PasswordHash: hash, Role: types.RoleUser, FirstName: first,
+		Phone: c.Phone, IsActive: true}, nil
 }
 
 // saveModem создаёт модем клиента или обновляет первый (основной) модем.
@@ -183,6 +193,25 @@ func (s *ClientService) Create(ctx context.Context, w types.ClientWrite) (*types
 	c := &types.Client{Name: strings.TrimSpace(str(w.Name)), Phone: str(w.Phone), Address: str(w.Address), Tariff: types.TariffResidential}
 	if w.Tariff != nil {
 		c.Tariff = *w.Tariff
+	}
+	if w.SiteID != nil {
+		if *w.SiteID <= 0 {
+			return nil, Field("site_id", "Выберите свободный объект.")
+		}
+		if *w.ModemSerial != "" || w.ModemName != nil || w.HasGenerator != nil {
+			return nil, Field("site_id", "Выберите объект или зарегистрируйте новый модем.")
+		}
+		user, err := newClientUser(c, *w.LoginUsername, str(w.LoginPassword))
+		if err != nil {
+			return nil, err
+		}
+		if err := s.clients.CreateWithSite(ctx, c, user, *w.SiteID); err != nil {
+			if errors.Is(err, repositories.ErrSiteAssignmentConflict) {
+				return nil, Detail(http.StatusConflict, "Объект уже занят или недоступен. Выберите другой объект.")
+			}
+			return nil, err
+		}
+		return s.clients.GetView(ctx, c.ID)
 	}
 	if err := s.clients.Create(ctx, c); err != nil {
 		return nil, err

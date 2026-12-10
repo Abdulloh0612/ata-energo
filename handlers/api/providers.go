@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"ata-energo/db/repositories"
 	"ata-energo/middleware"
 	"ata-energo/services"
 	"ata-energo/types"
@@ -27,10 +28,7 @@ const installationQuery = `WITH catalog AS (
 	LEFT JOIN LATERAL (
 		SELECT CASE WHEN count(DISTINCT client_id)=1 THEN min(client_id) END AS owner_id,
 			coalesce(array_agg(id ORDER BY id),ARRAY[]::bigint[]) AS modem_ids
-		FROM modems
-		WHERE ((s.provider_code='deye' AND connection->>'protocol'='deye_cloud')
-			OR (s.provider_code='valueclouds' AND connection->>'protocol'='valueclouds_cloud'))
-			AND connection->>'account_id'=s.credential_id::text AND connection->>'station_id'=s.external_id
+		FROM modems m WHERE ` + repositories.SiteModemMatch + `
 	) m ON true
 ), legacy AS (
 	SELECT 'm'||m.id::text AS id,NULL::bigint AS catalog_id,
@@ -48,6 +46,8 @@ const installationQuery = `WITH catalog AS (
 	SELECT * FROM catalog UNION ALL SELECT * FROM legacy
 ), enriched AS (
 	SELECT i.*,p.name AS provider_name,p.enabled,p.mock,c.name AS client_name,
+		(i.catalog_id IS NOT NULL AND cardinality(i.modem_ids)=0 AND NOT i.archived AND i.client_id IS NULL) AS can_assign,
+		(i.catalog_id IS NOT NULL AND cardinality(i.modem_ids)=0 AND i.client_id IS NOT NULL) AS can_unassign,
 		(SELECT COUNT(*) FROM devices d WHERE d.modem_id=ANY(i.modem_ids)) AS device_count
 	FROM installations i JOIN providers p ON p.code=i.provider_code LEFT JOIN clients c ON c.id=i.client_id
 ) `
@@ -55,7 +55,8 @@ const installationQuery = `WITH catalog AS (
 var providerCode = regexp.MustCompile(`^[a-z][a-z0-9_-]{1,29}$`)
 
 type siteClientInput struct {
-	ClientID int64 `json:"client_id"`
+	ClientID         *int64 `json:"client_id"`
+	PreviousClientID *int64 `json:"previous_client_id"`
 }
 
 type providerInput struct {
@@ -66,6 +67,11 @@ type providerInput struct {
 
 type providerState struct {
 	Enabled *bool `json:"enabled"`
+}
+
+func canChangeSiteClient(u *types.User) bool {
+	grants := u.EffectiveDataGrants()
+	return grants["clients"].View && grants["sites"].View && grants["sites"].Edit
 }
 
 func RegisterProviders(router fiber.Router, pool *pgxpool.Pool, catalog *services.ProviderCatalog, deyeService *services.DeyeService) {
@@ -106,7 +112,7 @@ func RegisterProviders(router fiber.Router, pool *pgxpool.Pool, catalog *service
 	router.Post("/sites/:id/devices/:device/history", middleware.StaffOnly(), func(c *fiber.Ctx) error { return siteInverterHistory(c, pool, deyeService) })
 	router.Get("/sites/:id/devices/:device/alerts", middleware.StaffOnly(), func(c *fiber.Ctx) error { return siteInverterAlerts(c, pool, deyeService) })
 	registerSiteDeyeControl(router, pool, deyeService)
-	// @Summary Привязать объект к клиенту
+	// @Summary Привязать объект к клиенту или отвязать его
 	// @Tags CRM · Объекты
 	// @Security BearerAuth
 	// @Param id path string true "ID из списка объектов"
@@ -114,22 +120,30 @@ func RegisterProviders(router fiber.Router, pool *pgxpool.Pool, catalog *service
 	// @Success 200 {object} map[string]interface{}
 	// @Router /crm/sites/{id}/client [put]
 	router.Put("/sites/:id/client", middleware.StaffOnly(), func(c *fiber.Ctx) error {
-		u := middleware.GetUser(c)
-		if !u.IsManager() && u.Role != types.RoleCRMManager && !(u.IsCustomCRMRole() && u.EffectiveDataGrants()["sites"].Edit) {
+		if !canChangeSiteClient(middleware.GetUser(c)) {
 			return fiber.ErrForbidden
 		}
-		id, err := strconv.ParseInt(strings.TrimPrefix(c.Params("id"), "s"), 10, 64)
-		if !strings.HasPrefix(c.Params("id"), "s") || err != nil {
-			return fiber.ErrNotFound
+		id, err := manualSiteID(c)
+		if err != nil {
+			return err
 		}
 		var data siteClientInput
-		if err := c.BodyParser(&data); err != nil || data.ClientID <= 0 {
-			return fiber.NewError(400, "Выберите клиента")
+		if err := c.BodyParser(&data); err != nil {
+			return fiber.ErrBadRequest
 		}
-		return crmJSON(c, pool, installationQuery+`UPDATE provider_sites s SET client_id=$2 FROM enriched e
-			WHERE s.id=$1 AND e.catalog_id=s.id AND e.client_id IS NULL AND s.client_id IS NULL AND NOT s.archived AND cardinality(e.modem_ids)=0
-			AND EXISTS(SELECT 1 FROM clients c WHERE c.id=$2)
-			RETURNING to_jsonb(s)`, id, data.ClientID)
+		assign := data.ClientID != nil && *data.ClientID > 0 && data.PreviousClientID == nil
+		unassign := data.ClientID == nil && data.PreviousClientID != nil && *data.PreviousClientID > 0
+		if !assign && !unassign {
+			return fiber.NewError(400, "Укажите клиента для привязки или отвязки.")
+		}
+		body, err := repositories.ChangeSiteClient(c.UserContext(), pool, id, data.PreviousClientID, data.ClientID)
+		if errors.Is(err, repositories.ErrSiteAssignmentConflict) {
+			return fiber.NewError(409, "Привязка объекта изменилась или объект недоступен.")
+		}
+		if err != nil {
+			return err
+		}
+		return c.Type("json").Send(body)
 	})
 	// @Summary Провайдеры и число объектов
 	// @Tags CRM · Объекты

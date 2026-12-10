@@ -134,7 +134,7 @@ export function refreshAccess() {
   });
   return refreshJob;
 }
-async function apiResponse(path: string, init: RequestInit): Promise<Response> {
+export async function apiResponse(path: string, init: RequestInit): Promise<Response> {
   const { access, refresh } = useAuth.getState();
   const request = (token: string) =>
     fetch("/api" + path, {
